@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -19,17 +20,17 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class Accomplish {
 
-    @EmbeddedId
-    private AccomplishId id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "id_accomplish")
+    private Long idAccomplish;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @MapsId("idQuest")
     @JoinColumn(name = "id_quest", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Quest quest;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @MapsId("idAccount")
     @JoinColumn(name = "id_account", nullable = false)
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Account account;
@@ -43,6 +44,10 @@ public class Accomplish {
 
     @Column(name = "gc_earned", nullable = false)
     private Integer gcEarned = 0;
+
+    @Column(name = "hp_lost", nullable = false)
+    @ColumnDefault("0")
+    private Integer hpLost = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -63,6 +68,9 @@ public class Accomplish {
         }
         if (this.gcEarned == null) {
             this.gcEarned = 0;
+        }
+        if (this.hpLost == null) {
+            this.hpLost = 0;
         }
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();

@@ -4,6 +4,7 @@ import com.levelup.api.dtos.AccomplishDTO;
 import com.levelup.api.dtos.PunishmentResultDTO;
 import com.levelup.api.dtos.QuestCompletionDTO;
 import com.levelup.api.dtos.QuestStatsDTO;
+import com.levelup.api.dtos.UndoCompletionDTO;
 import com.levelup.api.enums.AccomplishStatus;
 import com.levelup.api.security.AccountUserDetails;
 import com.levelup.api.service.AccomplishService;
@@ -67,6 +68,14 @@ public class AccomplishController {
             @PathVariable Long questId
     ) {
         return ResponseEntity.ok(accomplishService.failQuest(principal.getIdAccount(), questId));
+    }
+
+    @PostMapping("/{idAccomplish}/undo")
+    public ResponseEntity<UndoCompletionDTO> undoCompletion(
+            @AuthenticationPrincipal AccountUserDetails principal,
+            @PathVariable Long idAccomplish
+    ) {
+        return ResponseEntity.ok(accomplishService.undoCompletion(principal.getIdAccount(), idAccomplish));
     }
 
     @PostMapping("/check-failed")

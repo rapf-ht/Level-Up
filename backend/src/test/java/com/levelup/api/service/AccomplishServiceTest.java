@@ -4,8 +4,8 @@ import com.levelup.api.dtos.AccomplishDTO;
 import com.levelup.api.dtos.PunishmentResultDTO;
 import com.levelup.api.dtos.QuestCompletionDTO;
 import com.levelup.api.dtos.QuestStatsDTO;
+import com.levelup.api.dtos.UndoCompletionDTO;
 import com.levelup.api.entities.Accomplish;
-import com.levelup.api.entities.AccomplishId;
 import com.levelup.api.entities.Account;
 import com.levelup.api.entities.Area;
 import com.levelup.api.entities.Quest;
@@ -16,8 +16,10 @@ import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
+import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.AccomplishRepository;
 import com.levelup.api.repository.AccountRepository;
+import com.levelup.api.repository.QuestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,18 +63,29 @@ class AccomplishServiceTest {
     @Mock
     private QuestService questService;
 
+    @Mock
+    private QuestRepository questRepository;
+
     private AccomplishService accomplishService;
 
     @BeforeEach
     void setUp() {
-        accomplishService = new AccomplishService(accomplishRepository, accountRepository, questService, FIXED_CLOCK);
+        accomplishService = new AccomplishService(
+                accomplishRepository,
+                accountRepository,
+                questService,
+                questRepository,
+                FIXED_CLOCK
+        );
+        lenient().when(accomplishRepository.findFirstByAccount_IdAccountAndQuest_IdQuestAndStatusOrderByCreatedAtDesc(
+                any(), any(), eq(AccomplishStatus.PENDING))).thenReturn(Optional.empty());
     }
 
     private Account account(Long id, ClassPlayer cls, int level, int xp, int hp, int gc) {
         return new Account(id, "Heroi" + id, "h" + id + "@levelup.com", "hash", cls, level, xp, hp, gc);
     }
 
-    private Quest quest(Long id, QuestDifficulty diff, String areaSlug, Account owner) {
+    private Quest quest(Long id, QuestDifficulty diff, MissionType missionType, String areaSlug, Account owner) {
         Area area = new Area(1L, areaSlug, areaSlug, AreaColor.ROXO, null, false, null);
         return new Quest(
                 id,
@@ -78,40 +94,48 @@ class AccomplishServiceTest {
                 diff.getXpReward(),
                 diff.getGcReward(),
                 diff,
-                MissionType.AFAZER,
+                missionType,
                 null,
                 area,
                 owner,
-                LocalDateTime.now(FIXED_CLOCK)
+                LocalDateTime.now(FIXED_CLOCK).minusDays(3)
         );
     }
 
     @Test
     void shouldStartQuestAsPending() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, MissionType.AFAZER, "saude", acc);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
         when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
-        when(accomplishRepository.existsById(new AccomplishId(10L, 1L))).thenReturn(false);
-        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                1L, 10L, AccomplishStatus.PENDING)).thenReturn(false);
+        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> {
+            Accomplish saved = inv.getArgument(0);
+            saved.setIdAccomplish(50L);
+            return saved;
+        });
 
         AccomplishDTO result = accomplishService.startQuest(1L, 10L);
 
+        assertThat(result.idAccomplish()).isEqualTo(50L);
         assertThat(result.status()).isEqualTo(AccomplishStatus.PENDING);
         assertThat(result.idQuest()).isEqualTo(10L);
         assertThat(result.idAccount()).isEqualTo(1L);
         assertThat(result.xpEarned()).isZero();
+        assertThat(result.hpLost()).isZero();
     }
 
     @Test
-    void shouldRejectStartingAlreadyTrackedQuest() {
+    void shouldRejectStartingAlreadyPendingQuest() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, MissionType.AFAZER, "saude", acc);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
         when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
-        when(accomplishRepository.existsById(new AccomplishId(10L, 1L))).thenReturn(true);
+        when(accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                1L, 10L, AccomplishStatus.PENDING)).thenReturn(true);
 
         assertThatThrownBy(() -> accomplishService.startQuest(1L, 10L))
                 .isInstanceOf(ConflictException.class);
@@ -120,17 +144,15 @@ class AccomplishServiceTest {
     @Test
     void shouldApplyMageStudyBonusAndTriggerLevelUpWithFullHealAndGoldBonus() {
         Account mage = account(1L, ClassPlayer.MAGO, 1, 10, 60, 20);
-        Quest studyQuest = quest(20L, QuestDifficulty.LENDARIO, "estudos", mage);
+        Quest studyQuest = quest(20L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "estudos", mage);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
         when(questService.findAccessibleQuestOrThrow(1L, 20L)).thenReturn(studyQuest);
-        when(accomplishRepository.findById(new AccomplishId(20L, 1L))).thenReturn(Optional.empty());
         when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         QuestCompletionDTO result = accomplishService.completeQuest(1L, 20L);
 
-        // 100 XP * 1.2 (Mago em Estudos) = 120 XP -> 10 + 120 = 130 XP -> Lv 2 com 30 XP restante
         assertThat(result.xpEarned()).isEqualTo(120);
         assertThat(result.gcEarned()).isEqualTo(50);
         assertThat(result.leveledUp()).isTrue();
@@ -139,218 +161,460 @@ class AccomplishServiceTest {
         assertThat(result.account().level()).isEqualTo(2);
         assertThat(result.account().xpAmount()).isEqualTo(30);
         assertThat(result.account().hpAmount()).isEqualTo(100);
-        // 20 inicial + 50 missão + 50 bônus level-up = 120
         assertThat(result.account().gcAmount()).isEqualTo(120);
     }
 
     @Test
     void shouldApplyRogueGoldBonusAndHandleMultiLevelUp() {
-        // Lv 1 com 250 XP acumulados + 100 XP = 350 XP -> sobe Lv 1->2 (-100) e Lv 2->3 (-200), sobra 50 XP
         Account rogue = account(2L, ClassPlayer.LADINO, 1, 250, 40, 10);
-        Quest legendary = quest(30L, QuestDifficulty.LENDARIO, "financas", rogue);
+        Quest legendary = quest(30L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "financas", rogue);
 
         when(accountRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(rogue));
         when(questService.findAccessibleQuestOrThrow(2L, 30L)).thenReturn(legendary);
-        when(accomplishRepository.findById(new AccomplishId(30L, 2L))).thenReturn(Optional.empty());
         when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         QuestCompletionDTO result = accomplishService.completeQuest(2L, 30L);
 
         assertThat(result.xpEarned()).isEqualTo(100);
-        assertThat(result.gcEarned()).isEqualTo(60); // 50 * 1.2 (Ladino)
+        assertThat(result.gcEarned()).isEqualTo(60);
         assertThat(result.leveledUp()).isTrue();
         assertThat(result.levelsGained()).isEqualTo(2);
         assertThat(result.levelUpGoldBonus()).isEqualTo(100);
         assertThat(result.account().level()).isEqualTo(3);
         assertThat(result.account().xpAmount()).isEqualTo(50);
         assertThat(result.account().hpAmount()).isEqualTo(100);
-        // 10 + 60 + 100 = 170
         assertThat(result.account().gcAmount()).isEqualTo(170);
     }
 
     @Test
-    void shouldRejectCompletingAlreadyCompletedOrFailedQuest() {
+    void shouldAllowCompletingHabitMultipleTimesInSameDay() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
+        Quest habit = quest(11L, QuestDifficulty.NOVATO, MissionType.HABITO, "saude", acc);
 
-        Accomplish completed = new Accomplish(
-                new AccomplishId(10L, 1L), q, acc, AccomplishStatus.COMPLETED, 10, 5,
-                LocalDateTime.now(FIXED_CLOCK), LocalDateTime.now(FIXED_CLOCK), null
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 11L)).thenReturn(habit);
+        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuestCompletionDTO first = accomplishService.completeQuest(1L, 11L);
+        QuestCompletionDTO second = accomplishService.completeQuest(1L, 11L);
+
+        assertThat(first.xpEarned()).isEqualTo(10);
+        assertThat(second.xpEarned()).isEqualTo(10);
+        assertThat(second.account().xpAmount()).isEqualTo(20);
+        assertThat(second.account().gcAmount()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldAllowCompletingDailyOncePerDayAndRejectSecondCompletionSameDay() {
+        Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
+        Quest daily = quest(12L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", acc);
+        LocalDateTime startOfToday = LocalDate.now(FIXED_CLOCK).atStartOfDay();
+        LocalDateTime endOfToday = startOfToday.plusDays(1);
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 12L)).thenReturn(daily);
+        when(accomplishRepository
+                .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        1L, 12L, AccomplishStatus.COMPLETED, startOfToday, endOfToday))
+                .thenReturn(false, true);
+        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuestCompletionDTO first = accomplishService.completeQuest(1L, 12L);
+        assertThat(first.xpEarned()).isEqualTo(10);
+
+        assertThatThrownBy(() -> accomplishService.completeQuest(1L, 12L))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void shouldAllowCompletingDailyAgainOnNextDay() {
+        Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
+        Quest daily = quest(12L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", acc);
+        Clock tomorrowClock = Clock.fixed(Instant.parse("2026-11-26T13:00:00Z"), SAO_PAULO);
+        AccomplishService tomorrowService = new AccomplishService(
+                accomplishRepository, accountRepository, questService, questRepository, tomorrowClock
         );
+
+        LocalDateTime startOfTomorrow = LocalDate.now(tomorrowClock).atStartOfDay();
+        LocalDateTime endOfTomorrow = startOfTomorrow.plusDays(1);
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 12L)).thenReturn(daily);
+        when(accomplishRepository
+                .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        1L, 12L, AccomplishStatus.COMPLETED, startOfTomorrow, endOfTomorrow))
+                .thenReturn(false);
+        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuestCompletionDTO result = tomorrowService.completeQuest(1L, 12L);
+        assertThat(result.xpEarned()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldRejectCompletingAlreadyCompletedOrFailedAfazer() {
+        Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, MissionType.AFAZER, "saude", acc);
+
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
         when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
-        when(accomplishRepository.findById(new AccomplishId(10L, 1L))).thenReturn(Optional.of(completed));
+        when(accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                1L, 10L, AccomplishStatus.COMPLETED)).thenReturn(true);
 
         assertThatThrownBy(() -> accomplishService.completeQuest(1L, 10L))
                 .isInstanceOf(ConflictException.class);
 
-        Accomplish failed = new Accomplish(
-                new AccomplishId(10L, 1L), q, acc, AccomplishStatus.FAILED, 0, 0,
-                LocalDateTime.now(FIXED_CLOCK), null, LocalDateTime.now(FIXED_CLOCK)
-        );
-        when(accomplishRepository.findById(new AccomplishId(10L, 1L))).thenReturn(Optional.of(failed));
+        when(accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                1L, 10L, AccomplishStatus.COMPLETED)).thenReturn(false);
+        when(accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                1L, 10L, AccomplishStatus.FAILED)).thenReturn(true);
 
         assertThatThrownBy(() -> accomplishService.completeQuest(1L, 10L))
                 .isInstanceOf(BusinessException.class);
     }
 
     @Test
-    void shouldRejectFailingAlreadyCompletedOrFailedQuest() {
+    void shouldUndoCompletionRevertingXpGoldLevelAndDeletingRecord() {
+        // Simula conta que acabou de subir de Lv 1 (10 XP, 20 GC) -> Lv 2 (30 XP, 120 GC) ao ganhar +120 XP e +50 GC
+        Account mage = account(1L, ClassPlayer.MAGO, 2, 30, 100, 120);
+        Quest q = quest(20L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "estudos", mage);
+        Accomplish completed = new Accomplish(
+                77L, q, mage, AccomplishStatus.COMPLETED, 120, 50, 0,
+                LocalDateTime.now(FIXED_CLOCK), LocalDateTime.now(FIXED_CLOCK), null
+        );
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
+        when(accomplishRepository.findByIdAndAccountIdWithQuest(77L, 1L)).thenReturn(Optional.of(completed));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UndoCompletionDTO result = accomplishService.undoCompletion(1L, 77L);
+
+        assertThat(result.idAccomplish()).isEqualTo(77L);
+        assertThat(result.idQuest()).isEqualTo(20L);
+        assertThat(result.xpReverted()).isEqualTo(120);
+        assertThat(result.gcReverted()).isEqualTo(100); // 50 missão + 50 bônus level-up
+        assertThat(result.account().level()).isEqualTo(1);
+        assertThat(result.account().xpAmount()).isEqualTo(10);
+        assertThat(result.account().gcAmount()).isEqualTo(20);
+        verify(accomplishRepository).delete(completed);
+    }
+
+    @Test
+    void shouldUndoNormalCompletionWithoutLevelChangeAndClampWhenGoldAlreadySpent() {
+        Account acc = account(1L, ClassPlayer.LADINO, 2, 50, 100, 70);
+        Quest q = quest(20L, QuestDifficulty.VETERANO, MissionType.DIARIA, "trabalho", acc);
+        Accomplish normal = new Accomplish(
+                78L, q, acc, AccomplishStatus.COMPLETED, 30, 18, 0,
+                LocalDateTime.now(FIXED_CLOCK), LocalDateTime.now(FIXED_CLOCK), null
+        );
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(accomplishRepository.findByIdAndAccountIdWithQuest(78L, 1L)).thenReturn(Optional.of(normal));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UndoCompletionDTO normalResult = accomplishService.undoCompletion(1L, 78L);
+
+        assertThat(normalResult.xpReverted()).isEqualTo(30);
+        assertThat(normalResult.gcReverted()).isEqualTo(18);
+        assertThat(normalResult.account().level()).isEqualTo(2);
+        assertThat(normalResult.account().xpAmount()).isEqualTo(20);
+        assertThat(normalResult.account().gcAmount()).isEqualTo(52);
+
+        Account broke = account(2L, ClassPlayer.GUERREIRO, 1, 5, 100, 3);
+        Accomplish spentBeforeUndo = new Accomplish(
+                79L, q, broke, AccomplishStatus.COMPLETED, 30, 15, 0,
+                LocalDateTime.now(FIXED_CLOCK), LocalDateTime.now(FIXED_CLOCK), null
+        );
+
+        when(accountRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(broke));
+        when(accomplishRepository.findByIdAndAccountIdWithQuest(79L, 2L)).thenReturn(Optional.of(spentBeforeUndo));
+
+        UndoCompletionDTO clampedResult = accomplishService.undoCompletion(2L, 79L);
+
+        assertThat(clampedResult.xpReverted()).isEqualTo(30);
+        assertThat(clampedResult.gcReverted()).isEqualTo(3);
+        assertThat(clampedResult.account().level()).isEqualTo(1);
+        assertThat(clampedResult.account().xpAmount()).isZero();
+        assertThat(clampedResult.account().gcAmount()).isZero();
+    }
+
+    @Test
+    void shouldRejectUndoWhenRecordNotFoundOrNotCompleted() {
         Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
+        Quest q = quest(20L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", acc);
 
-        Accomplish completed = new Accomplish(
-                new AccomplishId(10L, 1L), q, acc, AccomplishStatus.COMPLETED, 10, 5,
-                LocalDateTime.now(FIXED_CLOCK), LocalDateTime.now(FIXED_CLOCK), null
-        );
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
-        when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
-        when(accomplishRepository.findById(new AccomplishId(10L, 1L))).thenReturn(Optional.of(completed));
+        when(accomplishRepository.findByIdAndAccountIdWithQuest(999L, 1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> accomplishService.failQuest(1L, 10L))
-                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> accomplishService.undoCompletion(1L, 999L))
+                .isInstanceOf(ResourceNotFoundException.class);
 
         Accomplish failed = new Accomplish(
-                new AccomplishId(10L, 1L), q, acc, AccomplishStatus.FAILED, 0, 0,
+                88L, q, acc, AccomplishStatus.FAILED, 0, 0, 10,
                 LocalDateTime.now(FIXED_CLOCK), null, LocalDateTime.now(FIXED_CLOCK)
         );
-        when(accomplishRepository.findById(new AccomplishId(10L, 1L))).thenReturn(Optional.of(failed));
+        when(accomplishRepository.findByIdAndAccountIdWithQuest(88L, 1L)).thenReturn(Optional.of(failed));
+
+        assertThatThrownBy(() -> accomplishService.undoCompletion(1L, 88L))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void shouldRejectFailingHabit() {
+        Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        Quest habit = quest(10L, QuestDifficulty.NOVATO, MissionType.HABITO, "saude", acc);
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(habit);
 
         assertThatThrownBy(() -> accomplishService.failQuest(1L, 10L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Hábitos");
+    }
+
+    @Test
+    void shouldRejectFailQuestOnDailyAlreadyCompletedOrFailedToday() {
+        Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        Quest daily = quest(12L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", acc);
+        LocalDateTime startOfToday = LocalDate.now(FIXED_CLOCK).atStartOfDay();
+        LocalDateTime endOfToday = startOfToday.plusDays(1);
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 12L)).thenReturn(daily);
+        when(accomplishRepository
+                .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        1L, 12L, AccomplishStatus.COMPLETED, startOfToday, endOfToday))
+                .thenReturn(true, false);
+
+        assertThatThrownBy(() -> accomplishService.failQuest(1L, 12L))
+                .isInstanceOf(BusinessException.class);
+
+        when(accomplishRepository
+                .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndFailedAtGreaterThanEqualAndFailedAtLessThan(
+                        1L, 12L, AccomplishStatus.FAILED, startOfToday, endOfToday))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> accomplishService.failQuest(1L, 12L))
                 .isInstanceOf(ConflictException.class);
     }
 
     @Test
-    void shouldApplyWarriorDamageReductionOnFailQuest() {
+    void shouldApplyWarriorDamageReductionAndRecordHpLostOnFailQuest() {
         Account warrior = account(1L, ClassPlayer.GUERREIRO, 2, 40, 100, 50);
-        Quest veteran = quest(15L, QuestDifficulty.VETERANO, "saude", warrior);
+        Quest veteran = quest(15L, QuestDifficulty.VETERANO, MissionType.AFAZER, "saude", warrior);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(warrior));
         when(questService.findAccessibleQuestOrThrow(1L, 15L)).thenReturn(veteran);
-        when(accomplishRepository.findById(new AccomplishId(15L, 1L))).thenReturn(Optional.empty());
         when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PunishmentResultDTO result = accomplishService.failQuest(1L, 15L);
 
-        // VETERANO penalty = 15 * 0.8 (Guerreiro) = 12 HP
         assertThat(result.failedQuestsCount()).isEqualTo(1);
         assertThat(result.damageTaken()).isEqualTo(12);
         assertThat(result.died()).isFalse();
+        assertThat(result.levelLost()).isFalse();
+        assertThat(result.newLevel()).isEqualTo(2);
         assertThat(result.account().hpAmount()).isEqualTo(88);
     }
 
     @Test
-    void shouldTriggerDeathRuleWhenHpReachesZero() {
+    void shouldTriggerCombinedDeathRuleLosingOneLevelXpGoldAndRestoringHp() {
         Account mage = account(1L, ClassPlayer.MAGO, 3, 180, 20, 100);
-        Quest legendary = quest(99L, QuestDifficulty.LENDARIO, "estudos", mage);
+        Quest legendary = quest(99L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "estudos", mage);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
         when(questService.findAccessibleQuestOrThrow(1L, 99L)).thenReturn(legendary);
-        when(accomplishRepository.findById(new AccomplishId(99L, 1L))).thenReturn(Optional.empty());
         when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PunishmentResultDTO result = accomplishService.failQuest(1L, 99L);
 
-        // 20 HP - 25 dano = -5 -> morte: HP restaurado para 100, XP zerado, perde 25% do ouro (100 -> 75)
         assertThat(result.damageTaken()).isEqualTo(25);
         assertThat(result.died()).isTrue();
+        assertThat(result.levelLost()).isTrue();
+        assertThat(result.newLevel()).isEqualTo(2);
         assertThat(result.xpLost()).isEqualTo(180);
         assertThat(result.gcLost()).isEqualTo(25);
+        assertThat(result.account().level()).isEqualTo(2);
         assertThat(result.account().hpAmount()).isEqualTo(100);
         assertThat(result.account().xpAmount()).isZero();
         assertThat(result.account().gcAmount()).isEqualTo(75);
     }
 
     @Test
-    void shouldReturnZeroPunishmentWhenNoExpiredDailiesExist() {
+    void shouldInitializeLastDailyCheckOnFirstRunWithoutPunishment() {
         Account acc = account(1L, ClassPlayer.LADINO, 1, 30, 85, 40);
-        LocalDateTime startOfToday = LocalDate.now(FIXED_CLOCK).atStartOfDay();
+        acc.setLastDailyCheck(null);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
-        when(accomplishRepository.findExpiredPendingDailies(1L, startOfToday)).thenReturn(List.of());
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PunishmentResultDTO result = accomplishService.checkFailedDailies(1L);
 
         assertThat(result.failedQuestsCount()).isZero();
         assertThat(result.damageTaken()).isZero();
         assertThat(result.died()).isFalse();
-        assertThat(result.account().hpAmount()).isEqualTo(85);
+        assertThat(result.levelLost()).isFalse();
+        assertThat(result.newLevel()).isEqualTo(1);
+        assertThat(acc.getLastDailyCheck()).isEqualTo(LocalDate.of(2026, 11, 25));
     }
 
     @Test
-    void shouldPunishExpiredPendingDailiesAtomicallyAndTriggerDeathWhenCumulativeDamageKills() {
+    void shouldPunishMissedDailiesSinceLastDailyCheckAndFloorLevelAtOneOnDeath() {
         Account rogue = account(1L, ClassPlayer.LADINO, 1, 60, 15, 80);
-        Quest q1 = quest(1L, QuestDifficulty.NOVATO, "casa", rogue);
-        Quest q2 = quest(2L, QuestDifficulty.NOVATO, "saude", rogue);
+        rogue.setLastDailyCheck(LocalDate.of(2026, 11, 24));
+        Quest d1 = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "casa", rogue);
+        Quest d2 = quest(2L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", rogue);
 
-        LocalDateTime yesterday = LocalDateTime.now(FIXED_CLOCK).minusDays(1);
-        Accomplish a1 = new Accomplish(new AccomplishId(1L, 1L), q1, rogue, AccomplishStatus.PENDING, 0, 0, yesterday, null, null);
-        Accomplish a2 = new Accomplish(new AccomplishId(2L, 1L), q2, rogue, AccomplishStatus.PENDING, 0, 0, yesterday, null, null);
+        LocalDateTime startOfToday = LocalDate.of(2026, 11, 25).atStartOfDay();
+        LocalDateTime dayStart = LocalDate.of(2026, 11, 24).atStartOfDay();
 
-        LocalDateTime startOfToday = LocalDate.now(FIXED_CLOCK).atStartOfDay();
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(rogue));
-        when(accomplishRepository.findExpiredPendingDailies(1L, startOfToday)).thenReturn(List.of(a1, a2));
+        when(questRepository.findAccountDailiesCreatedBefore(1L, startOfToday)).thenReturn(List.of(d1, d2));
+        when(accomplishRepository.findRelevantForDailyCheck(1L, dayStart, startOfToday)).thenReturn(List.of());
         when(accomplishRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
         when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PunishmentResultDTO result = accomplishService.checkFailedDailies(1L);
 
-        // 15 HP - 20 dano = -5 -> morte: HP=100, XP=0 (perdeu 60), GC=60 (perdeu 20)
         assertThat(result.failedQuestsCount()).isEqualTo(2);
         assertThat(result.failedQuestIds()).containsExactly(1L, 2L);
         assertThat(result.damageTaken()).isEqualTo(20);
         assertThat(result.died()).isTrue();
+        assertThat(result.levelLost()).isFalse();
+        assertThat(result.newLevel()).isEqualTo(1);
         assertThat(result.xpLost()).isEqualTo(60);
         assertThat(result.gcLost()).isEqualTo(20);
+        assertThat(result.account().level()).isEqualTo(1);
         assertThat(result.account().hpAmount()).isEqualTo(100);
         assertThat(result.account().xpAmount()).isZero();
         assertThat(result.account().gcAmount()).isEqualTo(60);
-        assertThat(a1.getStatus()).isEqualTo(AccomplishStatus.FAILED);
-        assertThat(a2.getStatus()).isEqualTo(AccomplishStatus.FAILED);
+        assertThat(rogue.getLastDailyCheck()).isEqualTo(LocalDate.of(2026, 11, 25));
+    }
+
+    @Test
+    void shouldReturnZeroPunishmentWhenAlreadyCheckedToday() {
+        Account acc = account(1L, ClassPlayer.MAGO, 2, 50, 90, 40);
+        acc.setLastDailyCheck(LocalDate.of(2026, 11, 25));
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+
+        PunishmentResultDTO result = accomplishService.checkFailedDailies(1L);
+
+        assertThat(result.failedQuestsCount()).isZero();
+        assertThat(result.damageTaken()).isZero();
+        assertThat(result.account().hpAmount()).isEqualTo(90);
+        verify(questRepository, never()).findAccountDailiesCreatedBefore(any(), any());
+        verify(accountRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldOnlyPenalizeTrulyMissedDaysAcrossMultiDayGap() {
+        Account mage = account(1L, ClassPlayer.MAGO, 2, 50, 100, 40);
+        mage.setLastDailyCheck(LocalDate.of(2026, 11, 23));
+
+        // d1 existia desde 2026-11-22 e foi cumprida no dia 23, falhando apenas no dia 24
+        Quest d1 = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", mage);
+        // d2 foi criada apenas no dia 24 às 09:00, então não deve ser cobrada no dia 23
+        Quest d2 = quest(2L, QuestDifficulty.NOVATO, MissionType.DIARIA, "estudos", mage);
+        d2.setCreatedAt(LocalDateTime.of(2026, 11, 24, 9, 0));
+
+        Accomplish completedDay23 = new Accomplish(
+                10L, d1, mage, AccomplishStatus.COMPLETED, 10, 5, 0,
+                LocalDateTime.of(2026, 11, 23, 8, 0), LocalDateTime.of(2026, 11, 23, 18, 0), null
+        );
+
+        LocalDateTime rangeStart = LocalDate.of(2026, 11, 23).atStartOfDay();
+        LocalDateTime startOfToday = LocalDate.of(2026, 11, 25).atStartOfDay();
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
+        when(questRepository.findAccountDailiesCreatedBefore(1L, startOfToday)).thenReturn(List.of(d1, d2));
+        when(accomplishRepository.findRelevantForDailyCheck(1L, rangeStart, startOfToday))
+                .thenReturn(List.of(completedDay23));
+        when(accomplishRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PunishmentResultDTO result = accomplishService.checkFailedDailies(1L);
+
+        // Dia 23: d1 concluída, d2 não existia. Dia 24: d1 e d2 falharam (-10 -10 = -20 HP)
+        assertThat(result.failedQuestsCount()).isEqualTo(2);
+        assertThat(result.failedQuestIds()).containsExactly(1L, 2L);
+        assertThat(result.damageTaken()).isEqualTo(20);
+        assertThat(result.account().hpAmount()).isEqualTo(80);
+    }
+
+    @Test
+    void shouldCapDailyCheckLookbackAtMaxDays() {
+        Account warrior = account(1L, ClassPlayer.GUERREIRO, 2, 40, 100, 50);
+        warrior.setLastDailyCheck(LocalDate.of(2026, 11, 25).minusDays(45));
+        Quest daily = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", warrior);
+        daily.setCreatedAt(LocalDateTime.of(2026, 9, 1, 8, 0));
+
+        LocalDateTime startOfToday = LocalDate.of(2026, 11, 25).atStartOfDay();
+        LocalDateTime cappedStart = LocalDate.of(2026, 11, 25)
+                .minusDays(AccomplishService.MAX_DAILY_CHECK_LOOKBACK_DAYS)
+                .atStartOfDay();
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(warrior));
+        when(questRepository.findAccountDailiesCreatedBefore(1L, startOfToday)).thenReturn(List.of(daily));
+        when(accomplishRepository.findRelevantForDailyCheck(1L, cappedStart, startOfToday)).thenReturn(List.of());
+        when(accomplishRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PunishmentResultDTO result = accomplishService.checkFailedDailies(1L);
+
+        verify(accomplishRepository).findRelevantForDailyCheck(1L, cappedStart, startOfToday);
+        assertThat(result.failedQuestsCount()).isEqualTo(AccomplishService.MAX_DAILY_CHECK_LOOKBACK_DAYS);
+        assertThat(result.died()).isTrue();
     }
 
     @Test
     void shouldUseSaoPauloLocalDateAcrossUtcMidnightBoundary() {
         // 2026-11-26T01:30:00Z = 2026-11-25 22:30:00 America/Sao_Paulo (ainda dia 25 no Brasil!)
         Clock lateNightSpClock = Clock.fixed(Instant.parse("2026-11-26T01:30:00Z"), SAO_PAULO);
-        AccomplishService spService = new AccomplishService(accomplishRepository, accountRepository, questService, lateNightSpClock);
+        AccomplishService spService = new AccomplishService(
+                accomplishRepository, accountRepository, questService, questRepository, lateNightSpClock
+        );
         Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        acc.setLastDailyCheck(LocalDate.of(2026, 11, 24));
 
         LocalDateTime expectedStartOfLocalDay = LocalDateTime.of(2026, 11, 25, 0, 0);
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
-        when(accomplishRepository.findExpiredPendingDailies(1L, expectedStartOfLocalDay)).thenReturn(List.of());
+        when(questRepository.findAccountDailiesCreatedBefore(1L, expectedStartOfLocalDay)).thenReturn(List.of());
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
 
         spService.checkFailedDailies(1L);
 
-        verify(accomplishRepository).findExpiredPendingDailies(1L, expectedStartOfLocalDay);
+        verify(questRepository).findAccountDailiesCreatedBefore(1L, expectedStartOfLocalDay);
+        assertThat(acc.getLastDailyCheck()).isEqualTo(LocalDate.of(2026, 11, 25));
     }
 
     @Test
     void shouldCalculateStreakAndWeeklyXpUsingLocalClock() {
         Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
-        Quest estudo1 = quest(1L, QuestDifficulty.NOVATO, "estudos", acc);
-        Quest estudo2 = quest(2L, QuestDifficulty.VETERANO, "estudos", acc);
-        Quest saude = quest(3L, QuestDifficulty.NOVATO, "saude", acc);
-        Quest semanaPassada = quest(4L, QuestDifficulty.LENDARIO, "estudos", acc);
+        Quest estudo1 = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "estudos", acc);
+        Quest estudo2 = quest(2L, QuestDifficulty.VETERANO, MissionType.AFAZER, "estudos", acc);
+        Quest saude = quest(3L, QuestDifficulty.NOVATO, MissionType.HABITO, "saude", acc);
+        Quest semanaPassada = quest(4L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "estudos", acc);
 
-        // FIXED_CLOCK = Quarta 2026-11-25 (início da semana Domingo = 2026-11-22)
         Accomplish cToday = new Accomplish(
-                new AccomplishId(1L, 1L), estudo1, acc, AccomplishStatus.COMPLETED, 12, 5,
+                1L, estudo1, acc, AccomplishStatus.COMPLETED, 12, 5, 0,
                 LocalDateTime.of(2026, 11, 25, 9, 0), LocalDateTime.of(2026, 11, 25, 9, 30), null
         );
         Accomplish cYesterday = new Accomplish(
-                new AccomplishId(2L, 1L), estudo2, acc, AccomplishStatus.COMPLETED, 36, 15,
+                2L, estudo2, acc, AccomplishStatus.COMPLETED, 36, 15, 0,
                 LocalDateTime.of(2026, 11, 24, 10, 0), LocalDateTime.of(2026, 11, 24, 11, 0), null
         );
         Accomplish cTwoDaysAgo = new Accomplish(
-                new AccomplishId(3L, 1L), saude, acc, AccomplishStatus.COMPLETED, 10, 5,
+                3L, saude, acc, AccomplishStatus.COMPLETED, 10, 5, 0,
                 LocalDateTime.of(2026, 11, 23, 8, 0), LocalDateTime.of(2026, 11, 23, 8, 15), null
         );
         Accomplish cPrevWeek = new Accomplish(
-                new AccomplishId(4L, 1L), semanaPassada, acc, AccomplishStatus.COMPLETED, 120, 50,
+                4L, semanaPassada, acc, AccomplishStatus.COMPLETED, 120, 50, 0,
                 LocalDateTime.of(2026, 11, 18, 10, 0), LocalDateTime.of(2026, 11, 18, 12, 0), null
         );
 
@@ -359,12 +623,10 @@ class AccomplishServiceTest {
 
         QuestStatsDTO stats = accomplishService.getStats(1L, "estudos");
 
-        // Sequência global: seg(23), ter(24), qua(25) = 3 dias
         assertThat(stats.currentStreak()).isEqualTo(3);
         assertThat(stats.recordStreak()).isEqualTo(3);
         assertThat(stats.week()).hasSize(7);
-        assertThat(stats.week().get(3).today()).isTrue(); // Quarta = índice 3 (Dom=0, Seg=1, Ter=2, Qua=3)
-        // XP semanal filtrado por ESTUDOS: ter(36) + qua(12) = 48; semana anterior = 120
+        assertThat(stats.week().get(3).today()).isTrue();
         assertThat(stats.weeklyXpTotal()).isEqualTo(48);
         assertThat(stats.previousWeekXpTotal()).isEqualTo(120);
         assertThat(stats.weeklyXpDays().get(2)).isEqualTo(36);
