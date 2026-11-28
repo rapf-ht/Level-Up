@@ -1,6 +1,6 @@
 # DER Relacional — Level-Up (v2)
 
-Diagrama Relacional com tipos de dados, chaves primárias, estrangeiras e modelo histórico de execução das missões (`v2_db_init.sql`).
+Diagrama Relacional com tipos de dados, chaves primárias, estrangeiras, modelo histórico de execução das missões, consumíveis empilháveis e slots de equipamento (`v2_db_init.sql`).
 
 ```mermaid
 erDiagram
@@ -44,26 +44,34 @@ erDiagram
     }
 
     ITEM {
-        serial      id_item   PK  "Auto-incremento"
-        int         id_quest  FK  "NULL — recompensa opcional"
-        varchar100  name          "NOT NULL"
-        int         gc_price      "NOT NULL"
-        varchar20   type          "NOT NULL CHECK (PET, CASA, ROUPA, EQUIPAMENTO)"
+        serial      id_item      PK  "Auto-incremento"
+        varchar60   slug             "NOT NULL UNIQUE"
+        int         id_quest     FK  "NULL — recompensa opcional"
+        varchar100  name             "NOT NULL"
+        varchar255  description      "NULL"
+        varchar255  icon             "NULL"
+        varchar60   sprite           "NULL"
+        int         gc_price         "NOT NULL CHECK (gc_price >= 0)"
+        varchar20   type             "NOT NULL CHECK (CONSUMIVEL, EQUIPAMENTO, ROUPA, CENARIO, PET, CASA)"
+        varchar20   slot             "NULL CHECK (CAPACETE, ARMADURA, CALCA, BOTA, ARMA, CENARIO, PET, CASA)"
+        varchar20   effect_type      "NULL CHECK (HEAL_HP, GRANT_XP)"
+        int         effect_value     "NULL CHECK (effect_value IS NULL OR effect_value > 0)"
     }
 
     INVENTORY {
         serial      id_inventory  PK  "Auto-incremento"
-        int         id_item       FK  "NOT NULL"
-        int         id_account    FK  "NOT NULL"
-        boolean     equipped          "DEFAULT FALSE"
-        timestamp   acquired_at       "DEFAULT NOW()"
+        int         id_item       FK  "NOT NULL (UNIQUE c/ id_account)"
+        int         id_account    FK  "NOT NULL (UNIQUE c/ id_item)"
+        int         quantity          "NOT NULL DEFAULT 1 CHECK (quantity >= 1)"
+        boolean     equipped          "NOT NULL DEFAULT FALSE"
+        timestamp   acquired_at       "NOT NULL DEFAULT NOW()"
     }
 
     ACCOMPLISH {
         serial      id_accomplish PK  "Auto-incremento — histórico por evento"
         int         id_quest      FK  "NOT NULL"
         int         id_account    FK  "NOT NULL"
-        varchar20   status            "NOT NULL DEFAULT PENDING CHECK (PENDING, COMPLETED, FAILED)"
+        varchar20   status            "NOT NULL DEFAULT PENDING CHECK (status IN PENDING/COMPLETED/FAILED)"
         int         xp_earned         "NOT NULL DEFAULT 0"
         int         gc_earned         "NOT NULL DEFAULT 0"
         int         hp_lost           "NOT NULL DEFAULT 0"
@@ -92,7 +100,9 @@ erDiagram
 -- mission_type:         'HABITO' (múltiplas conclusões/dia, sem falha), 'DIARIA' (1x/dia, falha automática por dia não cumprido), 'AFAZER' (1x única)
 -- area.color:           'ROSA', 'ROXO', 'AZUL', 'CIANO', 'VERDE', 'LIMA', 'LARANJA', 'CINZA', 'OUTROS'
 -- status (Accomplish):  'PENDING', 'COMPLETED', 'FAILED'
--- type (Item):          'PET', 'CASA', 'ROUPA', 'EQUIPAMENTO'
+-- type (Item):          'CONSUMIVEL', 'EQUIPAMENTO', 'ROUPA', 'CENARIO', 'PET', 'CASA'
+-- slot (Item):          'CAPACETE', 'ARMADURA', 'CALCA', 'BOTA', 'ARMA', 'CENARIO', 'PET', 'CASA'
+-- effect_type (Item):   'HEAL_HP', 'GRANT_XP'
 ```
 
 ---
@@ -142,19 +152,28 @@ CREATE TABLE Quest (
 );
 
 CREATE TABLE Item (
-    id_item     SERIAL          PRIMARY KEY,
-    id_quest    INT,
-    name        VARCHAR(100)    NOT NULL,
-    gc_price    INT             NOT NULL,
-    type        VARCHAR(20)     NOT NULL CHECK (type IN ('PET', 'CASA', 'ROUPA', 'EQUIPAMENTO'))
+    id_item      SERIAL       PRIMARY KEY,
+    slug         VARCHAR(60)  NOT NULL UNIQUE,
+    id_quest     INT,
+    name         VARCHAR(100) NOT NULL,
+    description  VARCHAR(255),
+    icon         VARCHAR(255),
+    sprite       VARCHAR(60),
+    gc_price     INT          NOT NULL CHECK (gc_price >= 0),
+    type         VARCHAR(20)  NOT NULL CHECK (type IN ('CONSUMIVEL', 'EQUIPAMENTO', 'ROUPA', 'CENARIO', 'PET', 'CASA')),
+    slot         VARCHAR(20)  CHECK (slot IN ('CAPACETE', 'ARMADURA', 'CALCA', 'BOTA', 'ARMA', 'CENARIO', 'PET', 'CASA')),
+    effect_type  VARCHAR(20)  CHECK (effect_type IN ('HEAL_HP', 'GRANT_XP')),
+    effect_value INT          CHECK (effect_value IS NULL OR effect_value > 0)
 );
 
 CREATE TABLE Inventory (
-    id_inventory    SERIAL      PRIMARY KEY,
-    id_item         INT         NOT NULL,
-    id_account      INT         NOT NULL,
-    equipped        BOOLEAN     DEFAULT FALSE,
-    acquired_at     TIMESTAMP   DEFAULT NOW()
+    id_inventory SERIAL    PRIMARY KEY,
+    id_item      INT       NOT NULL,
+    id_account   INT       NOT NULL,
+    quantity     INT       NOT NULL DEFAULT 1 CHECK (quantity >= 1),
+    equipped     BOOLEAN   NOT NULL DEFAULT FALSE,
+    acquired_at  TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_inventory_account_item UNIQUE (id_account, id_item)
 );
 
 CREATE TABLE Accomplish (
@@ -220,7 +239,10 @@ CREATE INDEX        idx_area_account              ON Area (id_account);
 CREATE INDEX        idx_quest_account             ON Quest (id_account);
 CREATE INDEX        idx_quest_area                ON Quest (id_area);
 CREATE INDEX        idx_quest_mission_type        ON Quest (mission_type);
+CREATE INDEX        idx_item_quest                ON Item (id_quest);
+CREATE INDEX        idx_item_slot                 ON Item (slot);
 CREATE INDEX        idx_inventory_account         ON Inventory (id_account);
+CREATE INDEX        idx_inventory_item            ON Inventory (id_item);
 CREATE INDEX        idx_accomplish_account        ON Accomplish (id_account);
 CREATE INDEX        idx_accomplish_status         ON Accomplish (id_account, status);
 CREATE INDEX        idx_accomplish_quest_history  ON Accomplish (id_account, id_quest, completed_at DESC);
@@ -236,6 +258,24 @@ INSERT INTO Area (slug, label, color, hint, is_custom, id_account) VALUES
     ('financas', 'Finanças', 'VERDE',   'Gastos, economias e contas a pagar.', false, NULL),
     ('lazer',    'Lazer',    'LARANJA', 'Hobbies, amigos e descanso. Também conta como missão.', false, NULL),
     ('outros',   'Outros',   'OUTROS',  'Missões sem área.', false, NULL);
+
+-- ─── SEED (catálogo inicial de itens) ────────────────────────────
+
+INSERT INTO Item (slug, name, description, icon, sprite, gc_price, type, slot, effect_type, effect_value) VALUES
+    ('pocao_hp_1',         'Poção HP',            'Restaura 20 HP instantaneamente ao ser usada.',                      '/ui/pocao.png',          NULL,               50,  'CONSUMIVEL',  NULL,       'HEAL_HP',  20),
+    ('pergaminho_xp_1',    'Pergaminho de XP',     'Concede 50 XP ao ser usado.',                                       '/ui/pergaminho.png',     NULL,               150, 'CONSUMIVEL',  NULL,       'GRANT_XP', 50),
+    ('calca_viajante_1',   'Calça de viajante',    'Tecido verde e resistente para longas caminhadas.',                 NULL,                     'calca_viajante',   120, 'ROUPA',       'CALCA',    NULL,       NULL),
+    ('casa_nova_1',        'Casa Nova',            'Um lar aconchegante para descansar após as missões.',               '/banners/banner_casa.png', NULL,             150, 'CASA',        'CASA',     NULL,       NULL),
+    ('botas_couro_1',      'Botas de couro',       'Para quem não para de andar.',                                      NULL,                     'botas_couro',      150, 'EQUIPAMENTO', 'BOTA',     NULL,       NULL),
+    ('escudo_madeira_1',   'Escudo de madeira',    'Proteção básica feita de carvalho.',                                '/ui/escudo.png',         'escudo_madeira',   200, 'EQUIPAMENTO', 'ARMADURA', NULL,       NULL),
+    ('armadura_ancia_1',   'Armadura Anciã',       'Vestes encantadas de um herói esquecido.',                          NULL,                     NULL,               200, 'ROUPA',       'ARMADURA', NULL,       NULL),
+    ('elmo_ferro_1',       'Elmo de ferro',        'Protege a cabeça e impõe respeito na guilda.',                      NULL,                     'elmo_ferro',       250, 'EQUIPAMENTO', 'CAPACETE', NULL,       NULL),
+    ('chapeu_mago_1',      'Chapéu de mago',       'Pontudo, roxo e com estrelas. Não dá poderes, mas dá estilo.',      NULL,                     'chapeu_mago',      300, 'ROUPA',       'CAPACETE', NULL,       NULL),
+    ('espada_curta_1',     'Espada curta',         'Uma lâmina leve para iniciantes.',                                  '/ui/espada.png',         'espada_curta',     350, 'EQUIPAMENTO', 'ARMA',     NULL,       NULL),
+    ('cenario_floresta_1', 'Cenário: floresta',    'Céu aberto e árvores atrás do seu personagem.',                     NULL,                     'cenario_floresta', 400, 'CENARIO',     'CENARIO',  NULL,       NULL),
+    ('cenario_taverna_1',  'Cenário: taverna',     'Paredes de madeira e uma janela acesa.',                            NULL,                     'cenario_taverna',  400, 'CENARIO',     'CENARIO',  NULL,       NULL),
+    ('pet_slime_1',        'Slime de estimação',   'Pequeno, verde e sempre ao seu lado.',                              NULL,                     'pet_slime',        500, 'PET',         'PET',      NULL,       NULL),
+    ('dragao_filhote_1',   'Dragão Filhote',       'Um companheiro leal que solta faíscas.',                            NULL,                     NULL,               500, 'PET',         'PET',      NULL,       NULL);
 ```
 
 ---
@@ -249,6 +289,8 @@ INSERT INTO Area (slug, label, color, hint, is_custom, id_account) VALUES
 | Tipos de missão | `HABITO` (repetições livres no dia, sem falha), `DIARIA` (1 conclusão por dia e punição por dias perdidos via `last_daily_check`), `AFAZER` (conclusão única, aceita `due_date`) |
 | Histórico de execuções e Undo | `Accomplish` usa `id_accomplish` como PK substituta, registrando `hp_lost` e permitindo desfazer conclusões via `/undo` |
 | Regra de morte combinada (`hp <= 0`) | Perde 1 nível (mínimo nível 1), zera `xp_amount`, restaura `hp_amount = max_hp` e reduz `gc_amount` em 25% |
+| Catálogo, slots e consumíveis | `Item` suporta 6 tipos (`CONSUMIVEL`, `EQUIPAMENTO`, `ROUPA`, `CENARIO`, `PET`, `CASA`), 8 slots de equipamento e efeitos (`HEAL_HP`, `GRANT_XP`) |
+| Unicidade × empilhamento no inventário | `Inventory` mantém `UNIQUE (id_account, id_item)` com `quantity`: apenas consumíveis empilham ao comprar e são usados via `/use`; itens equipáveis são únicos por usuário e equipados por `slot` |
 | Um item pode ser recompensa de no máximo uma quest | `id_quest` em `Item` é FK nullable (0,1) |
 | Deletar account remove áreas customizadas, missões privadas, inventário e histórico | `ON DELETE CASCADE` |
 | Deletar quest não deleta o item recompensa | `ON DELETE SET NULL` |

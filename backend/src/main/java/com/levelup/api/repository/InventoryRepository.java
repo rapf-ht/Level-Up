@@ -1,6 +1,7 @@
 package com.levelup.api.repository;
 
 import com.levelup.api.entities.Inventory;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -39,6 +40,19 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
             SELECT inv FROM Inventory inv
             JOIN FETCH inv.item i
             LEFT JOIN FETCH i.quest
+            WHERE inv.account.idAccount = :accountId
+              AND i.slot = :slot
+            ORDER BY inv.acquiredAt DESC, inv.idInventory DESC
+            """)
+    List<Inventory> findByAccountIdAndSlotWithItem(
+            @Param("accountId") Long accountId,
+            @Param("slot") EquipmentSlot slot
+    );
+
+    @Query("""
+            SELECT inv FROM Inventory inv
+            JOIN FETCH inv.item i
+            LEFT JOIN FETCH i.quest
             WHERE inv.idInventory = :inventoryId
               AND inv.account.idAccount = :accountId
             """)
@@ -51,13 +65,13 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
             SELECT inv FROM Inventory inv
             JOIN FETCH inv.item i
             WHERE inv.account.idAccount = :accountId
-              AND i.itemType = :itemType
+              AND i.slot = :slot
               AND inv.equipped = true
             """)
-    List<Inventory> findEquippedByAccountIdAndItemType(
+    List<Inventory> findEquippedByAccountIdAndSlot(
             @Param("accountId") Long accountId,
-            @Param("itemType") ItemType itemType
+            @Param("slot") EquipmentSlot slot
     );
 
-    boolean existsByAccount_IdAccountAndItem_IdItem(Long accountId, Long itemId);
+    Optional<Inventory> findByAccount_IdAccountAndItem_IdItem(Long accountId, Long itemId);
 }

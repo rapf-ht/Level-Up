@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -39,6 +40,10 @@ public class Inventory {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Account account;
 
+    @Column(name = "quantity", nullable = false)
+    @ColumnDefault("1")
+    private Integer quantity = 1;
+
     @Column(name = "equipped", nullable = false)
     private Boolean equipped = false;
 
@@ -47,6 +52,9 @@ public class Inventory {
 
     @PrePersist
     protected void onCreate() {
+        if (this.quantity == null || this.quantity < 1) {
+            this.quantity = 1;
+        }
         if (this.equipped == null) {
             this.equipped = false;
         }
