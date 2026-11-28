@@ -100,7 +100,7 @@ class AccomplishControllerTest {
         String token = authenticatedToken();
         QuestDTO quest = new QuestDTO(10L, "Estudar JPA", null, 100, 50, QuestDifficulty.LENDARIO, QuestCategory.ESTUDOS, 1L, LocalDateTime.now());
         AccomplishDTO accomplish = new AccomplishDTO(10L, 1L, quest, AccomplishStatus.COMPLETED, 120, 50, LocalDateTime.now(), LocalDateTime.now(), null);
-        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 2, 20, 100, 100);
+        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 2, 20, 100, 100, 100, false);
         QuestCompletionDTO response = new QuestCompletionDTO(accomplish, 120, 50, true, 1, 50, account);
 
         when(accomplishService.completeQuest(1L, 10L)).thenReturn(response);
@@ -116,7 +116,7 @@ class AccomplishControllerTest {
     @Test
     void shouldFailQuestAndReturnPunishmentResult() throws Exception {
         String token = authenticatedToken();
-        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 75);
+        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 100, 75, false);
         PunishmentResultDTO result = new PunishmentResultDTO(1, List.of(10L), 25, true, 50, 25, account);
 
         when(accomplishService.failQuest(1L, 10L)).thenReturn(result);
@@ -132,7 +132,7 @@ class AccomplishControllerTest {
     @Test
     void shouldCheckFailedDailies() throws Exception {
         String token = authenticatedToken();
-        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 10, 90, 20);
+        AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 10, 90, 100, 20, false);
         PunishmentResultDTO result = new PunishmentResultDTO(1, List.of(5L), 10, false, 0, 0, account);
 
         when(accomplishService.checkFailedDailies(1L)).thenReturn(result);

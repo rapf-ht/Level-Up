@@ -6,6 +6,9 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
+
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "account")
@@ -42,6 +45,31 @@ public class Account {
     @Column(name = "hp_amount", nullable = false)
     private Integer hpAmount = 100;
 
+    @Column(name = "max_hp", nullable = false)
+    @ColumnDefault("100")
+    private Integer maxHp = 100;
+
     @Column(name = "gc_amount", nullable = false)
     private Integer gcAmount = 0;
+
+    @Column(name = "last_daily_check")
+    private LocalDate lastDailyCheck;
+
+    @Column(name = "is_premium", nullable = false)
+    @ColumnDefault("false")
+    private Boolean isPremium = false;
+
+    public Account(
+            Long idAccount,
+            String username,
+            String email,
+            String password,
+            ClassPlayer classPlayer,
+            Integer level,
+            Integer xpAmount,
+            Integer hpAmount,
+            Integer gcAmount
+    ) {
+        this(idAccount, username, email, password, classPlayer, level, xpAmount, hpAmount, 100, gcAmount, null, false);
+    }
 }

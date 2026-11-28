@@ -11,7 +11,9 @@ public record AccountDTO(
         Integer level,
         Integer xpAmount,
         Integer hpAmount,
-        Integer gcAmount
+        Integer maxHp,
+        Integer gcAmount,
+        Boolean isPremium
 ) {
     public static AccountDTO fromEntity(Account account) {
         return new AccountDTO(
@@ -22,7 +24,9 @@ public record AccountDTO(
                 account.getLevel(),
                 account.getXpAmount(),
                 account.getHpAmount(),
-                account.getGcAmount()
+                account.getMaxHp() != null ? account.getMaxHp() : 100,
+                account.getGcAmount(),
+                Boolean.TRUE.equals(account.getIsPremium())
         );
     }
 }
