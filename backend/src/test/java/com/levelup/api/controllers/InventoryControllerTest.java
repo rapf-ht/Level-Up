@@ -8,6 +8,7 @@ import com.levelup.api.dtos.PurchaseResultDTO;
 import com.levelup.api.dtos.SaleResultDTO;
 import com.levelup.api.entities.Account;
 import com.levelup.api.enums.ClassPlayer;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
@@ -81,11 +82,14 @@ class InventoryControllerTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    private ItemDTO swordDto() {
+        return new ItemDTO(4L, "espada_curta_1", "Espada Curta", "Lâmina", "/ui/espada.png", "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, null);
+    }
+
     @Test
     void shouldListInventoryItems() throws Exception {
         String token = authenticatedToken();
-        ItemDTO sword = new ItemDTO(4L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, 175, ItemType.EQUIPAMENTO, null);
-        InventoryItemDTO entry = new InventoryItemDTO(10L, sword, true, LocalDateTime.now());
+        InventoryItemDTO entry = new InventoryItemDTO(10L, swordDto(), true, LocalDateTime.now());
         when(inventoryService.listInventory(1L, null)).thenReturn(List.of(entry));
 
         mockMvc.perform(get("/api/inventory")
@@ -99,8 +103,7 @@ class InventoryControllerTest {
     @Test
     void shouldBuyItemAndReturn201() throws Exception {
         String token = authenticatedToken();
-        ItemDTO sword = new ItemDTO(4L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, 175, ItemType.EQUIPAMENTO, null);
-        InventoryItemDTO invItem = new InventoryItemDTO(10L, sword, false, LocalDateTime.now());
+        InventoryItemDTO invItem = new InventoryItemDTO(10L, swordDto(), false, LocalDateTime.now());
         AccountDTO acc = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 100, 150, false);
         PurchaseResultDTO purchase = new PurchaseResultDTO(invItem, 350, acc);
 
@@ -155,9 +158,8 @@ class InventoryControllerTest {
     @Test
     void shouldEquipAndUnequipItem() throws Exception {
         String token = authenticatedToken();
-        ItemDTO sword = new ItemDTO(4L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, 175, ItemType.EQUIPAMENTO, null);
-        InventoryItemDTO equippedDto = new InventoryItemDTO(10L, sword, true, LocalDateTime.now());
-        InventoryItemDTO unequippedDto = new InventoryItemDTO(10L, sword, false, LocalDateTime.now());
+        InventoryItemDTO equippedDto = new InventoryItemDTO(10L, swordDto(), true, LocalDateTime.now());
+        InventoryItemDTO unequippedDto = new InventoryItemDTO(10L, swordDto(), false, LocalDateTime.now());
 
         when(inventoryService.equip(1L, 10L)).thenReturn(equippedDto);
         when(inventoryService.unequip(1L, 10L)).thenReturn(unequippedDto);
@@ -197,8 +199,7 @@ class InventoryControllerTest {
     @Test
     void shouldListInventoryFilteredByType() throws Exception {
         String token = authenticatedToken();
-        ItemDTO sword = new ItemDTO(4L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, 175, ItemType.EQUIPAMENTO, null);
-        InventoryItemDTO entry = new InventoryItemDTO(10L, sword, false, LocalDateTime.now());
+        InventoryItemDTO entry = new InventoryItemDTO(10L, swordDto(), false, LocalDateTime.now());
         when(inventoryService.listInventory(1L, ItemType.EQUIPAMENTO)).thenReturn(List.of(entry));
 
         mockMvc.perform(get("/api/inventory")

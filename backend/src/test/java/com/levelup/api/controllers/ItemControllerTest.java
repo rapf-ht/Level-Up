@@ -4,6 +4,8 @@ import com.levelup.api.config.SecurityConfig;
 import com.levelup.api.dtos.ItemDTO;
 import com.levelup.api.entities.Account;
 import com.levelup.api.enums.ClassPlayer;
+import com.levelup.api.enums.ConsumableEffectType;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import com.levelup.api.exceptions.GlobalExceptionHandler;
 import com.levelup.api.exceptions.ResourceNotFoundException;
@@ -73,45 +75,68 @@ class ItemControllerTest {
     }
 
     @Test
-    void shouldListItemsFilteredByType() throws Exception {
+    void shouldListItemsFilteredByTypeAndSlot() throws Exception {
         String token = authenticatedToken();
         ItemDTO sword = new ItemDTO(
-                4L, "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
-                350, 175, ItemType.EQUIPAMENTO, null
+                4L, "espada_curta_1", "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
+                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, null
         );
-        when(itemService.listCatalog(ItemType.EQUIPAMENTO)).thenReturn(List.of(sword));
+        when(itemService.listCatalog(ItemType.EQUIPAMENTO, EquipmentSlot.ARMA)).thenReturn(List.of(sword));
 
         mockMvc.perform(get("/api/items")
                         .param("type", "equipamento")
+                        .param("slot", "arma")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].slug").value("espada_curta_1"))
                 .andExpect(jsonPath("$[0].name").value("Espada Curta"))
                 .andExpect(jsonPath("$[0].type").value("EQUIPAMENTO"))
+                .andExpect(jsonPath("$[0].slot").value("ARMA"))
                 .andExpect(jsonPath("$[0].sellPrice").value(175));
     }
 
     @Test
-    void shouldListAllItemsWhenTypeIsOmitted() throws Exception {
+    void shouldListConsumablesFilteredByType() throws Exception {
+        String token = authenticatedToken();
+        ItemDTO potion = new ItemDTO(
+                1L, "pocao_hp_1", "Poção HP", "Restaura 20 HP instantaneamente ao ser usada.", "/ui/pocao.png",
+                null, 50, 25, ItemType.CONSUMIVEL, null, ConsumableEffectType.HEAL_HP, 20, true, null
+        );
+        when(itemService.listCatalog(ItemType.CONSUMIVEL, null)).thenReturn(List.of(potion));
+
+        mockMvc.perform(get("/api/items")
+                        .param("type", "consumível")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].slug").value("pocao_hp_1"))
+                .andExpect(jsonPath("$[0].consumable").value(true))
+                .andExpect(jsonPath("$[0].effectType").value("HEAL_HP"))
+                .andExpect(jsonPath("$[0].effectValue").value(20));
+    }
+
+    @Test
+    void shouldListAllItemsWhenFiltersAreOmitted() throws Exception {
         String token = authenticatedToken();
         ItemDTO house = new ItemDTO(
-                2L, "Casa Nova", "Um lar aconchegante.", "/banners/banner_casa.png",
-                150, 75, ItemType.CASA, null
+                2L, "casa_nova_1", "Casa Nova", "Um lar aconchegante.", "/banners/banner_casa.png",
+                null, 150, 75, ItemType.CASA, EquipmentSlot.CASA, null, null, false, null
         );
-        when(itemService.listCatalog(null)).thenReturn(List.of(house));
+        when(itemService.listCatalog(null, null)).thenReturn(List.of(house));
 
         mockMvc.perform(get("/api/items")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Casa Nova"))
-                .andExpect(jsonPath("$[0].type").value("CASA"));
+                .andExpect(jsonPath("$[0].type").value("CASA"))
+                .andExpect(jsonPath("$[0].slot").value("CASA"));
     }
 
     @Test
     void shouldGetItemById() throws Exception {
         String token = authenticatedToken();
         ItemDTO sword = new ItemDTO(
-                4L, "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
-                350, 175, ItemType.EQUIPAMENTO, 12L
+                4L, "espada_curta_1", "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
+                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, 12L
         );
         when(itemService.getById(4L)).thenReturn(sword);
 
@@ -119,6 +144,7 @@ class ItemControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idItem").value(4))
+                .andExpect(jsonPath("$.slug").value("espada_curta_1"))
                 .andExpect(jsonPath("$.sellPrice").value(175))
                 .andExpect(jsonPath("$.idQuest").value(12));
     }
@@ -132,6 +158,34 @@ class ItemControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("Tipo de item inválido")));
+    }
+
+    @Test
+    void shouldListItemsFilteredBySlotWithAccent() throws Exception {
+        String token = authenticatedToken();
+        ItemDTO forest = new ItemDTO(
+                11L, "cenario_floresta_1", "Cenário: floresta", "Céu aberto.", null,
+                "cenario_floresta", 400, 200, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, false, null
+        );
+        when(itemService.listCatalog(null, EquipmentSlot.CENARIO)).thenReturn(List.of(forest));
+
+        mockMvc.perform(get("/api/items")
+                        .param("slot", "cenário")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].slug").value("cenario_floresta_1"))
+                .andExpect(jsonPath("$[0].slot").value("CENARIO"));
+    }
+
+    @Test
+    void shouldReturn400WhenSlotFilterIsInvalid() throws Exception {
+        String token = authenticatedToken();
+
+        mockMvc.perform(get("/api/items")
+                        .param("slot", "anel")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Slot de equipamento inválido")));
     }
 
     @Test

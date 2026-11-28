@@ -8,10 +8,12 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 public enum ItemType {
-    PET,
-    CASA,
+    CONSUMIVEL,
+    EQUIPAMENTO,
     ROUPA,
-    EQUIPAMENTO;
+    CENARIO,
+    PET,
+    CASA;
 
     @JsonCreator
     public static ItemType fromString(String value) {

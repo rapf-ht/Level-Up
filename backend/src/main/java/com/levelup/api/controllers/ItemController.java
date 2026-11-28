@@ -1,6 +1,7 @@
 package com.levelup.api.controllers;
 
 import com.levelup.api.dtos.ItemDTO;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import com.levelup.api.service.ItemService;
 import lombok.RequiredArgsConstructor;
@@ -21,9 +22,13 @@ public class ItemController {
     private final ItemService itemService;
 
     @GetMapping
-    public ResponseEntity<List<ItemDTO>> list(@RequestParam(required = false) String type) {
+    public ResponseEntity<List<ItemDTO>> list(
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String slot
+    ) {
         ItemType parsedType = ItemType.fromString(type);
-        return ResponseEntity.ok(itemService.listCatalog(parsedType));
+        EquipmentSlot parsedSlot = EquipmentSlot.fromString(slot);
+        return ResponseEntity.ok(itemService.listCatalog(parsedType, parsedSlot));
     }
 
     @GetMapping("/{id}")

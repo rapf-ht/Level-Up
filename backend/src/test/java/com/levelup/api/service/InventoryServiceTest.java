@@ -7,6 +7,7 @@ import com.levelup.api.entities.Account;
 import com.levelup.api.entities.Inventory;
 import com.levelup.api.entities.Item;
 import com.levelup.api.enums.ClassPlayer;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
@@ -63,7 +64,28 @@ class InventoryServiceTest {
     }
 
     private Item item(Long id, String name, int price, ItemType type) {
-        return new Item(id, name, "Descrição " + name, null, price, type, null);
+        EquipmentSlot slot = switch (type) {
+            case PET -> EquipmentSlot.PET;
+            case CASA -> EquipmentSlot.CASA;
+            case ROUPA -> EquipmentSlot.ARMADURA;
+            case EQUIPAMENTO -> EquipmentSlot.ARMA;
+            case CENARIO -> EquipmentSlot.CENARIO;
+            case CONSUMIVEL -> null;
+        };
+        return new Item(
+                id,
+                "slug_" + id,
+                name,
+                "Descrição " + name,
+                null,
+                null,
+                price,
+                type,
+                slot,
+                null,
+                null,
+                null
+        );
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.levelup.api.service;
 
 import com.levelup.api.dtos.ItemDTO;
 import com.levelup.api.entities.Item;
+import com.levelup.api.enums.EquipmentSlot;
 import com.levelup.api.enums.ItemType;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.ItemRepository;
@@ -18,10 +19,17 @@ public class ItemService {
     private final ItemRepository itemRepository;
 
     @Transactional(readOnly = true)
-    public List<ItemDTO> listCatalog(ItemType type) {
-        List<Item> items = type == null
-                ? itemRepository.findAllByOrderByGcPriceAscIdItemAsc()
-                : itemRepository.findByItemTypeOrderByGcPriceAscIdItemAsc(type);
+    public List<ItemDTO> listCatalog(ItemType type, EquipmentSlot slot) {
+        List<Item> items;
+        if (type != null && slot != null) {
+            items = itemRepository.findByItemTypeAndSlotOrderByGcPriceAscIdItemAsc(type, slot);
+        } else if (type != null) {
+            items = itemRepository.findByItemTypeOrderByGcPriceAscIdItemAsc(type);
+        } else if (slot != null) {
+            items = itemRepository.findBySlotOrderByGcPriceAscIdItemAsc(slot);
+        } else {
+            items = itemRepository.findAllByOrderByGcPriceAscIdItemAsc();
+        }
 
         return items.stream()
                 .map(ItemDTO::fromEntity)
