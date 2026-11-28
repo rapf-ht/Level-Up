@@ -1,10 +1,12 @@
 package com.levelup.api.controllers;
 
 import com.levelup.api.config.SecurityConfig;
+import com.levelup.api.dtos.AreaDTO;
 import com.levelup.api.dtos.QuestDTO;
 import com.levelup.api.entities.Account;
+import com.levelup.api.enums.AreaColor;
 import com.levelup.api.enums.ClassPlayer;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.GlobalExceptionHandler;
 import com.levelup.api.exceptions.ResourceNotFoundException;
@@ -26,6 +28,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -83,11 +86,12 @@ class QuestControllerTest {
     }
 
     @Test
-    void shouldCreateQuestAcceptingAccentedDifficultyAndCategory() throws Exception {
+    void shouldCreateQuestAcceptingAccentedDifficultyMissionTypeAndAreaSlug() throws Exception {
         String token = authenticatedToken();
+        AreaDTO saude = new AreaDTO(1L, "saude", "Saúde", AreaColor.ROSA, null, false, null);
         QuestDTO created = new QuestDTO(
                 10L, "Maratona de estudos", "Revisar Spring Boot",
-                100, 50, QuestDifficulty.LENDARIO, QuestCategory.SAUDE, 1L, LocalDateTime.now()
+                100, 50, QuestDifficulty.LENDARIO, MissionType.DIARIA, null, saude, 1L, LocalDateTime.now()
         );
         when(questService.create(eq(1L), any())).thenReturn(created);
 
@@ -96,7 +100,8 @@ class QuestControllerTest {
                   "title": "Maratona de estudos",
                   "description": "Revisar Spring Boot",
                   "difficulty": "Lendário",
-                  "category": "Saúde"
+                  "missionType": "Diária",
+                  "areaSlug": "saude"
                 }
                 """;
 
@@ -107,7 +112,8 @@ class QuestControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idQuest").value(10))
                 .andExpect(jsonPath("$.difficulty").value("LENDÁRIO"))
-                .andExpect(jsonPath("$.category").value("SAUDE"))
+                .andExpect(jsonPath("$.missionType").value("DIARIA"))
+                .andExpect(jsonPath("$.area.slug").value("saude"))
                 .andExpect(jsonPath("$.xpReward").value(100))
                 .andExpect(jsonPath("$.gcAmount").value(50));
     }
@@ -134,18 +140,22 @@ class QuestControllerTest {
     @Test
     void shouldListQuestsWithQueryFilters() throws Exception {
         String token = authenticatedToken();
+        AreaDTO estudos = new AreaDTO(2L, "estudos", "Estudos", AreaColor.ROXO, null, false, null);
         QuestDTO quest = new QuestDTO(
-                1L, "Ler 10 páginas", null, 10, 5, QuestDifficulty.NOVATO, QuestCategory.ESTUDOS, 1L, LocalDateTime.now()
+                1L, "Ler 10 páginas", null, 10, 5,
+                QuestDifficulty.NOVATO, MissionType.AFAZER, LocalDate.of(2026, 12, 1), estudos, 1L, LocalDateTime.now()
         );
-        when(questService.listAccessible(1L, QuestDifficulty.NOVATO, QuestCategory.ESTUDOS))
+        when(questService.listAccessible(1L, QuestDifficulty.NOVATO, MissionType.AFAZER, "estudos"))
                 .thenReturn(List.of(quest));
 
         mockMvc.perform(get("/api/quests")
                         .param("difficulty", "novato")
-                        .param("category", "estudos")
+                        .param("missionType", "afazer")
+                        .param("area", "estudos")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].title").value("Ler 10 páginas"));
+                .andExpect(jsonPath("$[0].title").value("Ler 10 páginas"))
+                .andExpect(jsonPath("$[0].missionType").value("AFAZER"));
     }
 
     @Test
@@ -157,6 +167,12 @@ class QuestControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("Dificuldade inválida")));
+
+        mockMvc.perform(get("/api/quests")
+                        .param("missionType", "mensal")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Tipo de missão inválido")));
     }
 
     @Test

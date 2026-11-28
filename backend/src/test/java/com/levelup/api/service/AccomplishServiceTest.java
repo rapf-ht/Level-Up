@@ -7,10 +7,12 @@ import com.levelup.api.dtos.QuestStatsDTO;
 import com.levelup.api.entities.Accomplish;
 import com.levelup.api.entities.AccomplishId;
 import com.levelup.api.entities.Account;
+import com.levelup.api.entities.Area;
 import com.levelup.api.entities.Quest;
 import com.levelup.api.enums.AccomplishStatus;
+import com.levelup.api.enums.AreaColor;
 import com.levelup.api.enums.ClassPlayer;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
@@ -67,7 +69,8 @@ class AccomplishServiceTest {
         return new Account(id, "Heroi" + id, "h" + id + "@levelup.com", "hash", cls, level, xp, hp, gc);
     }
 
-    private Quest quest(Long id, QuestDifficulty diff, QuestCategory cat, Account owner) {
+    private Quest quest(Long id, QuestDifficulty diff, String areaSlug, Account owner) {
+        Area area = new Area(1L, areaSlug, areaSlug, AreaColor.ROXO, null, false, null);
         return new Quest(
                 id,
                 "Missão " + id,
@@ -75,7 +78,9 @@ class AccomplishServiceTest {
                 diff.getXpReward(),
                 diff.getGcReward(),
                 diff,
-                cat,
+                MissionType.AFAZER,
+                null,
+                area,
                 owner,
                 LocalDateTime.now(FIXED_CLOCK)
         );
@@ -84,7 +89,7 @@ class AccomplishServiceTest {
     @Test
     void shouldStartQuestAsPending() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
         when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
@@ -102,7 +107,7 @@ class AccomplishServiceTest {
     @Test
     void shouldRejectStartingAlreadyTrackedQuest() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
         when(questService.findAccessibleQuestOrThrow(1L, 10L)).thenReturn(q);
@@ -115,7 +120,7 @@ class AccomplishServiceTest {
     @Test
     void shouldApplyMageStudyBonusAndTriggerLevelUpWithFullHealAndGoldBonus() {
         Account mage = account(1L, ClassPlayer.MAGO, 1, 10, 60, 20);
-        Quest studyQuest = quest(20L, QuestDifficulty.LENDARIO, QuestCategory.ESTUDOS, mage);
+        Quest studyQuest = quest(20L, QuestDifficulty.LENDARIO, "estudos", mage);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
         when(questService.findAccessibleQuestOrThrow(1L, 20L)).thenReturn(studyQuest);
@@ -142,7 +147,7 @@ class AccomplishServiceTest {
     void shouldApplyRogueGoldBonusAndHandleMultiLevelUp() {
         // Lv 1 com 250 XP acumulados + 100 XP = 350 XP -> sobe Lv 1->2 (-100) e Lv 2->3 (-200), sobra 50 XP
         Account rogue = account(2L, ClassPlayer.LADINO, 1, 250, 40, 10);
-        Quest legendary = quest(30L, QuestDifficulty.LENDARIO, QuestCategory.FINANCAS, rogue);
+        Quest legendary = quest(30L, QuestDifficulty.LENDARIO, "financas", rogue);
 
         when(accountRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(rogue));
         when(questService.findAccessibleQuestOrThrow(2L, 30L)).thenReturn(legendary);
@@ -167,7 +172,7 @@ class AccomplishServiceTest {
     @Test
     void shouldRejectCompletingAlreadyCompletedOrFailedQuest() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
 
         Accomplish completed = new Accomplish(
                 new AccomplishId(10L, 1L), q, acc, AccomplishStatus.COMPLETED, 10, 5,
@@ -193,7 +198,7 @@ class AccomplishServiceTest {
     @Test
     void shouldRejectFailingAlreadyCompletedOrFailedQuest() {
         Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
-        Quest q = quest(10L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, acc);
+        Quest q = quest(10L, QuestDifficulty.NOVATO, "saude", acc);
 
         Accomplish completed = new Accomplish(
                 new AccomplishId(10L, 1L), q, acc, AccomplishStatus.COMPLETED, 10, 5,
@@ -219,7 +224,7 @@ class AccomplishServiceTest {
     @Test
     void shouldApplyWarriorDamageReductionOnFailQuest() {
         Account warrior = account(1L, ClassPlayer.GUERREIRO, 2, 40, 100, 50);
-        Quest veteran = quest(15L, QuestDifficulty.VETERANO, QuestCategory.SAUDE, warrior);
+        Quest veteran = quest(15L, QuestDifficulty.VETERANO, "saude", warrior);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(warrior));
         when(questService.findAccessibleQuestOrThrow(1L, 15L)).thenReturn(veteran);
@@ -239,7 +244,7 @@ class AccomplishServiceTest {
     @Test
     void shouldTriggerDeathRuleWhenHpReachesZero() {
         Account mage = account(1L, ClassPlayer.MAGO, 3, 180, 20, 100);
-        Quest legendary = quest(99L, QuestDifficulty.LENDARIO, QuestCategory.ESTUDOS, mage);
+        Quest legendary = quest(99L, QuestDifficulty.LENDARIO, "estudos", mage);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(mage));
         when(questService.findAccessibleQuestOrThrow(1L, 99L)).thenReturn(legendary);
@@ -278,8 +283,8 @@ class AccomplishServiceTest {
     @Test
     void shouldPunishExpiredPendingDailiesAtomicallyAndTriggerDeathWhenCumulativeDamageKills() {
         Account rogue = account(1L, ClassPlayer.LADINO, 1, 60, 15, 80);
-        Quest q1 = quest(1L, QuestDifficulty.NOVATO, QuestCategory.AGENDA, rogue);
-        Quest q2 = quest(2L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, rogue);
+        Quest q1 = quest(1L, QuestDifficulty.NOVATO, "casa", rogue);
+        Quest q2 = quest(2L, QuestDifficulty.NOVATO, "saude", rogue);
 
         LocalDateTime yesterday = LocalDateTime.now(FIXED_CLOCK).minusDays(1);
         Accomplish a1 = new Accomplish(new AccomplishId(1L, 1L), q1, rogue, AccomplishStatus.PENDING, 0, 0, yesterday, null, null);
@@ -326,10 +331,10 @@ class AccomplishServiceTest {
     @Test
     void shouldCalculateStreakAndWeeklyXpUsingLocalClock() {
         Account acc = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
-        Quest estudo1 = quest(1L, QuestDifficulty.NOVATO, QuestCategory.ESTUDOS, acc);
-        Quest estudo2 = quest(2L, QuestDifficulty.VETERANO, QuestCategory.ESTUDOS, acc);
-        Quest saude = quest(3L, QuestDifficulty.NOVATO, QuestCategory.SAUDE, acc);
-        Quest semanaPassada = quest(4L, QuestDifficulty.LENDARIO, QuestCategory.ESTUDOS, acc);
+        Quest estudo1 = quest(1L, QuestDifficulty.NOVATO, "estudos", acc);
+        Quest estudo2 = quest(2L, QuestDifficulty.VETERANO, "estudos", acc);
+        Quest saude = quest(3L, QuestDifficulty.NOVATO, "saude", acc);
+        Quest semanaPassada = quest(4L, QuestDifficulty.LENDARIO, "estudos", acc);
 
         // FIXED_CLOCK = Quarta 2026-11-25 (início da semana Domingo = 2026-11-22)
         Accomplish cToday = new Accomplish(
@@ -352,7 +357,7 @@ class AccomplishServiceTest {
         when(accomplishRepository.findCompletedByAccountIdWithQuest(1L))
                 .thenReturn(List.of(cToday, cYesterday, cTwoDaysAgo, cPrevWeek));
 
-        QuestStatsDTO stats = accomplishService.getStats(1L, QuestCategory.ESTUDOS);
+        QuestStatsDTO stats = accomplishService.getStats(1L, "estudos");
 
         // Sequência global: seg(23), ter(24), qua(25) = 3 dias
         assertThat(stats.currentStreak()).isEqualTo(3);

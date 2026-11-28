@@ -3,14 +3,16 @@ package com.levelup.api.controllers;
 import com.levelup.api.config.SecurityConfig;
 import com.levelup.api.dtos.AccomplishDTO;
 import com.levelup.api.dtos.AccountDTO;
+import com.levelup.api.dtos.AreaDTO;
 import com.levelup.api.dtos.PunishmentResultDTO;
 import com.levelup.api.dtos.QuestCompletionDTO;
 import com.levelup.api.dtos.QuestDTO;
 import com.levelup.api.dtos.QuestStatsDTO;
 import com.levelup.api.entities.Account;
 import com.levelup.api.enums.AccomplishStatus;
+import com.levelup.api.enums.AreaColor;
 import com.levelup.api.enums.ClassPlayer;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.GlobalExceptionHandler;
 import com.levelup.api.security.AccountUserDetails;
@@ -84,7 +86,8 @@ class AccomplishControllerTest {
     @Test
     void shouldStartQuestAndReturn201() throws Exception {
         String token = authenticatedToken();
-        QuestDTO quest = new QuestDTO(10L, "Ler 10 páginas", null, 10, 5, QuestDifficulty.NOVATO, QuestCategory.ESTUDOS, 1L, LocalDateTime.now());
+        AreaDTO estudos = new AreaDTO(2L, "estudos", "Estudos", AreaColor.ROXO, null, false, null);
+        QuestDTO quest = new QuestDTO(10L, "Ler 10 páginas", null, 10, 5, QuestDifficulty.NOVATO, MissionType.DIARIA, null, estudos, 1L, LocalDateTime.now());
         AccomplishDTO dto = new AccomplishDTO(10L, 1L, quest, AccomplishStatus.PENDING, 0, 0, LocalDateTime.now(), null, null);
         when(accomplishService.startQuest(1L, 10L)).thenReturn(dto);
 
@@ -98,7 +101,8 @@ class AccomplishControllerTest {
     @Test
     void shouldCompleteQuestAndReturnProgressionPayload() throws Exception {
         String token = authenticatedToken();
-        QuestDTO quest = new QuestDTO(10L, "Estudar JPA", null, 100, 50, QuestDifficulty.LENDARIO, QuestCategory.ESTUDOS, 1L, LocalDateTime.now());
+        AreaDTO estudos = new AreaDTO(2L, "estudos", "Estudos", AreaColor.ROXO, null, false, null);
+        QuestDTO quest = new QuestDTO(10L, "Estudar JPA", null, 100, 50, QuestDifficulty.LENDARIO, MissionType.AFAZER, null, estudos, 1L, LocalDateTime.now());
         AccomplishDTO accomplish = new AccomplishDTO(10L, 1L, quest, AccomplishStatus.COMPLETED, 120, 50, LocalDateTime.now(), LocalDateTime.now(), null);
         AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 2, 20, 100, 100, 100, false);
         QuestCompletionDTO response = new QuestCompletionDTO(accomplish, 120, 50, true, 1, 50, account);
@@ -166,10 +170,10 @@ class AccomplishControllerTest {
                 60,
                 40
         );
-        when(accomplishService.getStats(1L, QuestCategory.SAUDE)).thenReturn(stats);
+        when(accomplishService.getStats(1L, "Saúde")).thenReturn(stats);
 
         mockMvc.perform(get("/api/accomplish/stats")
-                        .param("category", "Saúde")
+                        .param("area", "Saúde")
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentStreak").value(3))

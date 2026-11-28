@@ -1,8 +1,10 @@
 package com.levelup.api.dtos;
 
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
 
 public record UpdateQuestDTO(
         @Size(min = 3, max = 100, message = "Título deve ter entre 3 e 100 caracteres.")
@@ -13,6 +15,12 @@ public record UpdateQuestDTO(
 
         QuestDifficulty difficulty,
 
-        QuestCategory category
+        MissionType missionType,
+
+        String areaSlug,
+
+        LocalDate dueDate,
+
+        Boolean clearDueDate
 ) {
 }

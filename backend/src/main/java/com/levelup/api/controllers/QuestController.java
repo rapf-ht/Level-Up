@@ -3,7 +3,7 @@ package com.levelup.api.controllers;
 import com.levelup.api.dtos.CreateQuestDTO;
 import com.levelup.api.dtos.QuestDTO;
 import com.levelup.api.dtos.UpdateQuestDTO;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.security.AccountUserDetails;
 import com.levelup.api.service.QuestService;
@@ -44,12 +44,13 @@ public class QuestController {
     public ResponseEntity<List<QuestDTO>> list(
             @AuthenticationPrincipal AccountUserDetails principal,
             @RequestParam(required = false) String difficulty,
-            @RequestParam(required = false) String category
+            @RequestParam(required = false) String missionType,
+            @RequestParam(required = false) String area
     ) {
         QuestDifficulty parsedDifficulty = QuestDifficulty.fromString(difficulty);
-        QuestCategory parsedCategory = QuestCategory.fromString(category);
+        MissionType parsedMissionType = MissionType.fromString(missionType);
         return ResponseEntity.ok(
-                questService.listAccessible(principal.getIdAccount(), parsedDifficulty, parsedCategory)
+                questService.listAccessible(principal.getIdAccount(), parsedDifficulty, parsedMissionType, area)
         );
     }
 

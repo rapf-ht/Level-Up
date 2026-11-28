@@ -11,6 +11,7 @@ import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.AccountRepository;
 import com.levelup.api.repository.AreaRepository;
+import com.levelup.api.repository.QuestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class AreaService {
 
     private final AreaRepository areaRepository;
     private final AccountRepository accountRepository;
+    private final QuestRepository questRepository;
 
     @Transactional(readOnly = true)
     public List<AreaDTO> listAccessible(Long accountId) {
@@ -102,6 +104,8 @@ public class AreaService {
         accountRepository.findByIdForUpdate(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta não encontrada."));
         Area area = findOwnedCustomAreaOrThrow(accountId, areaId);
+        Area outros = findDefaultOutrosOrThrow();
+        questRepository.reassignArea(area.getIdArea(), outros);
         areaRepository.delete(area);
     }
 

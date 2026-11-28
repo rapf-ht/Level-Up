@@ -12,6 +12,7 @@ import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.AccountRepository;
 import com.levelup.api.repository.AreaRepository;
+import com.levelup.api.repository.QuestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,11 +38,14 @@ class AreaServiceTest {
     @Mock
     private AccountRepository accountRepository;
 
+    @Mock
+    private QuestRepository questRepository;
+
     private AreaService areaService;
 
     @BeforeEach
     void setUp() {
-        areaService = new AreaService(areaRepository, accountRepository);
+        areaService = new AreaService(areaRepository, accountRepository, questRepository);
     }
 
     private Account account(Long id, boolean premium) {
@@ -163,15 +167,18 @@ class AreaServiceTest {
     }
 
     @Test
-    void shouldDeleteOwnedCustomArea() {
+    void shouldDeleteOwnedCustomAreaAndReassignQuestsToOutros() {
         Account owner = account(1L, false);
         Area custom = new Area(9L, "tcc", "TCC", AreaColor.LIMA, null, true, owner);
+        Area outros = new Area(7L, "outros", "Outros", AreaColor.OUTROS, null, false, null);
 
         when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(owner));
         when(areaRepository.findById(9L)).thenReturn(Optional.of(custom));
+        when(areaRepository.findBySlugIgnoreCaseAndAccountIsNull("outros")).thenReturn(Optional.of(outros));
 
         areaService.delete(1L, 9L);
 
+        verify(questRepository).reassignArea(9L, outros);
         verify(areaRepository).delete(custom);
     }
 

@@ -11,7 +11,6 @@ import com.levelup.api.entities.Account;
 import com.levelup.api.entities.Quest;
 import com.levelup.api.enums.AccomplishStatus;
 import com.levelup.api.enums.ClassPlayer;
-import com.levelup.api.enums.QuestCategory;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
@@ -238,7 +237,8 @@ public class AccomplishService {
     }
 
     @Transactional(readOnly = true)
-    public QuestStatsDTO getStats(Long accountId, QuestCategory category) {
+    public QuestStatsDTO getStats(Long accountId, String areaSlug) {
+        String normalizedArea = (areaSlug != null && !areaSlug.isBlank()) ? AreaService.slugify(areaSlug) : null;
         List<Accomplish> completed = accomplishRepository.findCompletedByAccountIdWithQuest(accountId);
         LocalDate today = LocalDate.now(clock);
         LocalDate startOfWeek = today.minusDays(today.getDayOfWeek().getValue() % 7);
@@ -252,7 +252,11 @@ public class AccomplishService {
             LocalDate completedDate = accomplish.getCompletedAt().toLocalDate();
             completedDays.add(completedDate);
 
-            if (category == null || accomplish.getQuest().getCategory() == category) {
+            boolean matchesArea = normalizedArea == null
+                    || (accomplish.getQuest().getArea() != null
+                    && normalizedArea.equalsIgnoreCase(accomplish.getQuest().getArea().getSlug()));
+
+            if (matchesArea) {
                 int xp = safeInt(accomplish.getXpEarned(), 0) > 0
                         ? accomplish.getXpEarned()
                         : safeInt(accomplish.getQuest().getXpReward(), 0);
@@ -294,7 +298,9 @@ public class AccomplishService {
 
     private int calculateXpReward(Account account, Quest quest) {
         int baseXp = safeInt(quest.getXpReward(), quest.getDifficulty().getXpReward());
-        if (account.getClassPlayer() == ClassPlayer.MAGO && quest.getCategory() == QuestCategory.ESTUDOS) {
+        if (account.getClassPlayer() == ClassPlayer.MAGO
+                && quest.getArea() != null
+                && "estudos".equalsIgnoreCase(quest.getArea().getSlug())) {
             return (int) Math.round(baseXp * CLASS_REWARD_BONUS_MULTIPLIER);
         }
         return baseXp;

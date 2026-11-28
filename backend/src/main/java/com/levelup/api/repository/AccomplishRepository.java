@@ -17,6 +17,7 @@ public interface AccomplishRepository extends JpaRepository<Accomplish, Accompli
     @Query("""
             SELECT a FROM Accomplish a
             JOIN FETCH a.quest q
+            JOIN FETCH q.area
             LEFT JOIN FETCH q.account
             WHERE a.account.idAccount = :accountId
             ORDER BY a.createdAt DESC, q.idQuest DESC
@@ -26,6 +27,7 @@ public interface AccomplishRepository extends JpaRepository<Accomplish, Accompli
     @Query("""
             SELECT a FROM Accomplish a
             JOIN FETCH a.quest q
+            JOIN FETCH q.area
             LEFT JOIN FETCH q.account
             WHERE a.account.idAccount = :accountId
               AND a.status = :status
@@ -39,6 +41,7 @@ public interface AccomplishRepository extends JpaRepository<Accomplish, Accompli
     @Query("""
             SELECT a FROM Accomplish a
             JOIN FETCH a.quest q
+            JOIN FETCH q.area
             WHERE a.account.idAccount = :accountId
               AND a.status = com.levelup.api.enums.AccomplishStatus.PENDING
               AND q.difficulty = com.levelup.api.enums.QuestDifficulty.NOVATO
@@ -53,6 +56,7 @@ public interface AccomplishRepository extends JpaRepository<Accomplish, Accompli
     @Query("""
             SELECT a FROM Accomplish a
             JOIN FETCH a.quest q
+            JOIN FETCH q.area
             WHERE a.account.idAccount = :accountId
               AND a.status = com.levelup.api.enums.AccomplishStatus.COMPLETED
               AND a.completedAt IS NOT NULL

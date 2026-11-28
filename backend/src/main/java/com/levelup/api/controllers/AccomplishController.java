@@ -5,7 +5,6 @@ import com.levelup.api.dtos.PunishmentResultDTO;
 import com.levelup.api.dtos.QuestCompletionDTO;
 import com.levelup.api.dtos.QuestStatsDTO;
 import com.levelup.api.enums.AccomplishStatus;
-import com.levelup.api.enums.QuestCategory;
 import com.levelup.api.security.AccountUserDetails;
 import com.levelup.api.service.AccomplishService;
 import lombok.RequiredArgsConstructor;
@@ -40,10 +39,9 @@ public class AccomplishController {
     @GetMapping("/stats")
     public ResponseEntity<QuestStatsDTO> stats(
             @AuthenticationPrincipal AccountUserDetails principal,
-            @RequestParam(required = false) String category
+            @RequestParam(required = false) String area
     ) {
-        QuestCategory parsedCategory = QuestCategory.fromString(category);
-        return ResponseEntity.ok(accomplishService.getStats(principal.getIdAccount(), parsedCategory));
+        return ResponseEntity.ok(accomplishService.getStats(principal.getIdAccount(), area));
     }
 
     @PostMapping("/quests/{questId}/start")

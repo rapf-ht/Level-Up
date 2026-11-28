@@ -4,8 +4,9 @@ import com.levelup.api.dtos.CreateQuestDTO;
 import com.levelup.api.dtos.QuestDTO;
 import com.levelup.api.dtos.UpdateQuestDTO;
 import com.levelup.api.entities.Account;
+import com.levelup.api.entities.Area;
 import com.levelup.api.entities.Quest;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,11 +33,18 @@ public class QuestService {
 
     private final QuestRepository questRepository;
     private final AccountRepository accountRepository;
+    private final AreaService areaService;
+    private final Clock clock;
 
     @Transactional
     public QuestDTO create(Long accountId, CreateQuestDTO dto) {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta não encontrada."));
+
+        MissionType missionType = dto.missionType() != null ? dto.missionType() : MissionType.AFAZER;
+        Area area = (dto.areaSlug() != null && !dto.areaSlug().isBlank())
+                ? areaService.findAccessibleBySlugOrThrow(accountId, dto.areaSlug())
+                : areaService.findDefaultOutrosOrThrow();
 
         Quest quest = new Quest();
         quest.setTitle(normalizeAndValidateTitle(dto.title()));
@@ -43,16 +52,23 @@ public class QuestService {
         quest.setDifficulty(dto.difficulty());
         quest.setXpReward(dto.difficulty().getXpReward());
         quest.setGcAmount(dto.difficulty().getGcReward());
-        quest.setCategory(dto.category() != null ? dto.category() : QuestCategory.OUTROS);
+        quest.setMissionType(missionType);
+        quest.setDueDate(missionType == MissionType.AFAZER ? dto.dueDate() : null);
+        quest.setArea(area);
         quest.setAccount(account);
-        quest.setCreatedAt(LocalDateTime.now());
+        quest.setCreatedAt(LocalDateTime.now(clock));
 
         return QuestDTO.fromEntity(questRepository.save(quest));
     }
 
     @Transactional(readOnly = true)
-    public List<QuestDTO> listAccessible(Long accountId, QuestDifficulty difficulty, QuestCategory category) {
-        Specification<Quest> spec = buildAccessibleSpec(accountId, difficulty, category);
+    public List<QuestDTO> listAccessible(
+            Long accountId,
+            QuestDifficulty difficulty,
+            MissionType missionType,
+            String areaSlug
+    ) {
+        Specification<Quest> spec = buildAccessibleSpec(accountId, difficulty, missionType, areaSlug);
         Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("idQuest"));
 
         return questRepository.findAll(spec, sort)
@@ -85,8 +101,21 @@ public class QuestService {
             quest.setGcAmount(dto.difficulty().getGcReward());
         }
 
-        if (dto.category() != null) {
-            quest.setCategory(dto.category());
+        if (dto.missionType() != null) {
+            quest.setMissionType(dto.missionType());
+            if (dto.missionType() != MissionType.AFAZER) {
+                quest.setDueDate(null);
+            }
+        }
+
+        if (Boolean.TRUE.equals(dto.clearDueDate())) {
+            quest.setDueDate(null);
+        } else if (dto.dueDate() != null && quest.getMissionType() == MissionType.AFAZER) {
+            quest.setDueDate(dto.dueDate());
+        }
+
+        if (dto.areaSlug() != null && !dto.areaSlug().isBlank()) {
+            quest.setArea(areaService.findAccessibleBySlugOrThrow(accountId, dto.areaSlug()));
         }
 
         return QuestDTO.fromEntity(questRepository.save(quest));
@@ -100,7 +129,7 @@ public class QuestService {
 
     @Transactional(readOnly = true)
     public Quest findAccessibleQuestOrThrow(Long accountId, Long questId) {
-        Quest quest = questRepository.findById(questId)
+        Quest quest = questRepository.findWithAreaByIdQuest(questId)
                 .orElseThrow(() -> new ResourceNotFoundException("Missão não encontrada."));
 
         if (quest.getAccount() != null && !quest.getAccount().getIdAccount().equals(accountId)) {
@@ -110,7 +139,7 @@ public class QuestService {
     }
 
     private Quest findOwnedQuestOrThrow(Long accountId, Long questId) {
-        Quest quest = questRepository.findById(questId)
+        Quest quest = questRepository.findWithAreaByIdQuest(questId)
                 .orElseThrow(() -> new ResourceNotFoundException("Missão não encontrada."));
 
         if (quest.getAccount() == null) {
@@ -126,7 +155,8 @@ public class QuestService {
     private Specification<Quest> buildAccessibleSpec(
             Long accountId,
             QuestDifficulty difficulty,
-            QuestCategory category
+            MissionType missionType,
+            String areaSlug
     ) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -139,8 +169,12 @@ public class QuestService {
             if (difficulty != null) {
                 predicates.add(cb.equal(root.get("difficulty"), difficulty));
             }
-            if (category != null) {
-                predicates.add(cb.equal(root.get("category"), category));
+            if (missionType != null) {
+                predicates.add(cb.equal(root.get("missionType"), missionType));
+            }
+            if (areaSlug != null && !areaSlug.isBlank()) {
+                Join<Quest, Area> areaJoin = root.join("area", JoinType.INNER);
+                predicates.add(cb.equal(cb.lower(areaJoin.get("slug")), AreaService.slugify(areaSlug)));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
