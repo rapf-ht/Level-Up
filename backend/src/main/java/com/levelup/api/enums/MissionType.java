@@ -7,18 +7,13 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-public enum QuestCategory {
-    SAUDE,
-    ESTUDOS,
-    AGENDA,
-    PLANEJAMENTO,
-    ORGANIZACAO,
-    LAZER,
-    FINANCAS,
-    OUTROS;
+public enum MissionType {
+    HABITO,
+    DIARIA,
+    AFAZER;
 
     @JsonCreator
-    public static QuestCategory fromString(String value) {
+    public static MissionType fromString(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
@@ -26,13 +21,13 @@ public enum QuestCategory {
                 .replaceAll("\\p{M}", "")
                 .toUpperCase(Locale.ROOT);
         try {
-            return QuestCategory.valueOf(normalized);
+            return MissionType.valueOf(normalized);
         } catch (IllegalArgumentException ex) {
             String validValues = Arrays.stream(values())
                     .map(Enum::name)
                     .collect(Collectors.joining(", "));
             throw new IllegalArgumentException(
-                    "Categoria inválida: '" + value + "'. Valores aceitos: " + validValues + "."
+                    "Tipo de missão inválido: '" + value + "'. Valores aceitos: " + validValues + "."
             );
         }
     }

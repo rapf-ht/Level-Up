@@ -5,18 +5,19 @@ import com.levelup.api.dtos.AccountDTO;
 import com.levelup.api.dtos.PunishmentResultDTO;
 import com.levelup.api.dtos.QuestCompletionDTO;
 import com.levelup.api.dtos.QuestStatsDTO;
+import com.levelup.api.dtos.UndoCompletionDTO;
 import com.levelup.api.entities.Accomplish;
-import com.levelup.api.entities.AccomplishId;
 import com.levelup.api.entities.Account;
 import com.levelup.api.entities.Quest;
 import com.levelup.api.enums.AccomplishStatus;
 import com.levelup.api.enums.ClassPlayer;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.exceptions.BusinessException;
 import com.levelup.api.exceptions.ConflictException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.AccomplishRepository;
 import com.levelup.api.repository.AccountRepository;
+import com.levelup.api.repository.QuestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,8 +27,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -37,6 +41,7 @@ public class AccomplishService {
     public static final int MAX_HP = 100;
     public static final int LEVEL_UP_XP_MULTIPLIER = 100;
     public static final int LEVEL_UP_GOLD_BONUS = 50;
+    public static final int MAX_DAILY_CHECK_LOOKBACK_DAYS = 30;
     public static final double DEATH_GOLD_RETENTION = 0.75;
     public static final double CLASS_REWARD_BONUS_MULTIPLIER = 1.2;
     public static final double WARRIOR_DAMAGE_MULTIPLIER = 0.8;
@@ -44,6 +49,7 @@ public class AccomplishService {
     private final AccomplishRepository accomplishRepository;
     private final AccountRepository accountRepository;
     private final QuestService questService;
+    private final QuestRepository questRepository;
     private final Clock clock;
 
     @Transactional
@@ -51,19 +57,22 @@ public class AccomplishService {
         Account account = findAccountOrThrow(accountId);
         Quest quest = questService.findAccessibleQuestOrThrow(accountId, questId);
 
-        AccomplishId id = new AccomplishId(quest.getIdQuest(), account.getIdAccount());
-        if (accomplishRepository.existsById(id)) {
-            throw new ConflictException("Esta missão já está registrada na sua jornada.");
+        if (accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                accountId, questId, AccomplishStatus.PENDING)) {
+            throw new ConflictException("Esta missão já está em andamento na sua jornada.");
         }
 
+        LocalDateTime now = LocalDateTime.now(clock);
+        validateActionEligibility(accountId, quest, now);
+
         Accomplish accomplish = new Accomplish();
-        accomplish.setId(id);
         accomplish.setQuest(quest);
         accomplish.setAccount(account);
         accomplish.setStatus(AccomplishStatus.PENDING);
         accomplish.setXpEarned(0);
         accomplish.setGcEarned(0);
-        accomplish.setCreatedAt(LocalDateTime.now(clock));
+        accomplish.setHpLost(0);
+        accomplish.setCreatedAt(now);
 
         return AccomplishDTO.fromEntity(accomplishRepository.save(accomplish));
     }
@@ -73,25 +82,10 @@ public class AccomplishService {
         Account account = findAccountOrThrow(accountId);
         Quest quest = questService.findAccessibleQuestOrThrow(accountId, questId);
 
-        AccomplishId id = new AccomplishId(quest.getIdQuest(), account.getIdAccount());
         LocalDateTime now = LocalDateTime.now(clock);
+        validateActionEligibility(accountId, quest, now);
 
-        Accomplish accomplish = accomplishRepository.findById(id).orElseGet(() -> {
-            Accomplish created = new Accomplish();
-            created.setId(id);
-            created.setQuest(quest);
-            created.setAccount(account);
-            created.setStatus(AccomplishStatus.PENDING);
-            created.setCreatedAt(now);
-            return created;
-        });
-
-        if (accomplish.getStatus() == AccomplishStatus.COMPLETED) {
-            throw new ConflictException("Esta missão já foi concluída.");
-        }
-        if (accomplish.getStatus() == AccomplishStatus.FAILED) {
-            throw new BusinessException("Não é possível concluir uma missão que já falhou.");
-        }
+        Accomplish accomplish = findOrCreatePendingAccomplish(account, quest, now);
 
         int xpEarned = calculateXpReward(account, quest);
         int gcEarned = calculateGoldReward(account, quest);
@@ -99,6 +93,7 @@ public class AccomplishService {
         accomplish.setStatus(AccomplishStatus.COMPLETED);
         accomplish.setXpEarned(xpEarned);
         accomplish.setGcEarned(gcEarned);
+        accomplish.setHpLost(0);
         accomplish.setCompletedAt(now);
 
         account.setXpAmount(safeInt(account.getXpAmount(), 0) + xpEarned);
@@ -107,6 +102,7 @@ public class AccomplishService {
         int level = Math.max(1, safeInt(account.getLevel(), 1));
         account.setLevel(level);
 
+        int maxHp = Math.max(1, safeInt(account.getMaxHp(), MAX_HP));
         int levelsGained = 0;
         int levelUpGoldBonus = 0;
 
@@ -114,7 +110,7 @@ public class AccomplishService {
             int xpNeeded = account.getLevel() * LEVEL_UP_XP_MULTIPLIER;
             account.setXpAmount(account.getXpAmount() - xpNeeded);
             account.setLevel(account.getLevel() + 1);
-            account.setHpAmount(MAX_HP);
+            account.setHpAmount(maxHp);
             account.setGcAmount(account.getGcAmount() + LEVEL_UP_GOLD_BONUS);
             levelsGained++;
             levelUpGoldBonus += LEVEL_UP_GOLD_BONUS;
@@ -135,36 +131,72 @@ public class AccomplishService {
     }
 
     @Transactional
+    public UndoCompletionDTO undoCompletion(Long accountId, Long idAccomplish) {
+        Account account = findAccountOrThrow(accountId);
+        Accomplish accomplish = accomplishRepository.findByIdAndAccountIdWithQuest(idAccomplish, accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Registro de conclusão não encontrado."));
+
+        if (accomplish.getStatus() != AccomplishStatus.COMPLETED) {
+            throw new BusinessException("Apenas conclusões realizadas podem ser desfeitas.");
+        }
+
+        int xpReverted = Math.max(0, safeInt(accomplish.getXpEarned(), 0));
+        int gcReverted = Math.max(0, safeInt(accomplish.getGcEarned(), 0));
+
+        int remainingXpToRevert = xpReverted;
+        int currentLevel = Math.max(1, safeInt(account.getLevel(), 1));
+        int currentXp = Math.max(0, safeInt(account.getXpAmount(), 0));
+        int bonusGoldToRevert = 0;
+
+        while (remainingXpToRevert > currentXp && currentLevel > 1) {
+            remainingXpToRevert -= currentXp;
+            currentLevel--;
+            currentXp = currentLevel * LEVEL_UP_XP_MULTIPLIER;
+            bonusGoldToRevert += LEVEL_UP_GOLD_BONUS;
+        }
+
+        int previousGold = safeInt(account.getGcAmount(), 0);
+        int newGold = Math.max(0, previousGold - gcReverted - bonusGoldToRevert);
+        int actualGcReverted = previousGold - newGold;
+
+        account.setLevel(currentLevel);
+        account.setXpAmount(Math.max(0, currentXp - remainingXpToRevert));
+        account.setGcAmount(newGold);
+
+        Long questId = accomplish.getQuest().getIdQuest();
+        accomplishRepository.delete(accomplish);
+        Account savedAccount = accountRepository.save(account);
+
+        return new UndoCompletionDTO(
+                idAccomplish,
+                questId,
+                xpReverted,
+                actualGcReverted,
+                AccountDTO.fromEntity(savedAccount)
+        );
+    }
+
+    @Transactional
     public PunishmentResultDTO failQuest(Long accountId, Long questId) {
         Account account = findAccountOrThrow(accountId);
         Quest quest = questService.findAccessibleQuestOrThrow(accountId, questId);
 
-        AccomplishId id = new AccomplishId(quest.getIdQuest(), account.getIdAccount());
+        if (quest.getMissionType() == MissionType.HABITO) {
+            throw new BusinessException("Hábitos não sofrem falha automática ou manual.");
+        }
+
         LocalDateTime now = LocalDateTime.now(clock);
+        validateFailEligibility(accountId, quest, now);
 
-        Accomplish accomplish = accomplishRepository.findById(id).orElseGet(() -> {
-            Accomplish created = new Accomplish();
-            created.setId(id);
-            created.setQuest(quest);
-            created.setAccount(account);
-            created.setStatus(AccomplishStatus.PENDING);
-            created.setXpEarned(0);
-            created.setGcEarned(0);
-            created.setCreatedAt(now);
-            return created;
-        });
-
-        if (accomplish.getStatus() == AccomplishStatus.COMPLETED) {
-            throw new BusinessException("Não é possível marcar como falha uma missão já concluída.");
-        }
-        if (accomplish.getStatus() == AccomplishStatus.FAILED) {
-            throw new ConflictException("Esta missão já foi marcada como falha.");
-        }
-
-        accomplish.setStatus(AccomplishStatus.FAILED);
-        accomplish.setFailedAt(now);
+        Accomplish accomplish = findOrCreatePendingAccomplish(account, quest, now);
 
         int damage = calculateDamage(account, quest.getDifficulty().getHpPenalty());
+        accomplish.setStatus(AccomplishStatus.FAILED);
+        accomplish.setXpEarned(0);
+        accomplish.setGcEarned(0);
+        accomplish.setHpLost(damage);
+        accomplish.setFailedAt(now);
+
         DamageOutcome outcome = applyPunishment(account, damage);
 
         accomplishRepository.save(accomplish);
@@ -175,6 +207,8 @@ public class AccomplishService {
                 List.of(quest.getIdQuest()),
                 damage,
                 outcome.died(),
+                outcome.levelLost(),
+                outcome.newLevel(),
                 outcome.xpLost(),
                 outcome.gcLost(),
                 AccountDTO.fromEntity(savedAccount)
@@ -184,42 +218,116 @@ public class AccomplishService {
     @Transactional
     public PunishmentResultDTO checkFailedDailies(Long accountId) {
         Account account = findAccountOrThrow(accountId);
-        LocalDateTime now = LocalDateTime.now(clock);
-        LocalDateTime startOfToday = LocalDate.now(clock).atStartOfDay();
+        LocalDate today = LocalDate.now(clock);
+        LocalDate lastCheck = account.getLastDailyCheck();
+        int currentLevel = Math.max(1, safeInt(account.getLevel(), 1));
 
-        List<Accomplish> expiredDailies = accomplishRepository.findExpiredPendingDailies(accountId, startOfToday);
-        if (expiredDailies.isEmpty()) {
-            return new PunishmentResultDTO(
-                    0,
-                    List.of(),
-                    0,
-                    false,
-                    0,
-                    0,
-                    AccountDTO.fromEntity(account)
-            );
+        if (lastCheck == null) {
+            account.setLastDailyCheck(today);
+            Account savedAccount = accountRepository.save(account);
+            return emptyPunishmentResult(currentLevel, savedAccount);
         }
 
-        int totalDamage = 0;
-        List<Long> failedQuestIds = new ArrayList<>();
+        if (!lastCheck.isBefore(today)) {
+            return emptyPunishmentResult(currentLevel, account);
+        }
 
-        for (Accomplish accomplish : expiredDailies) {
-            accomplish.setStatus(AccomplishStatus.FAILED);
-            accomplish.setFailedAt(now);
-            totalDamage += calculateDamage(account, accomplish.getQuest().getDifficulty().getHpPenalty());
-            failedQuestIds.add(accomplish.getQuest().getIdQuest());
+        LocalDate earliestCheck = today.minusDays(MAX_DAILY_CHECK_LOOKBACK_DAYS);
+        LocalDate effectiveStart = lastCheck.isBefore(earliestCheck) ? earliestCheck : lastCheck;
+        LocalDateTime startOfToday = today.atStartOfDay();
+        List<Quest> candidateDailies = questRepository.findAccountDailiesCreatedBefore(accountId, startOfToday);
+
+        if (candidateDailies.isEmpty()) {
+            account.setLastDailyCheck(today);
+            Account savedAccount = accountRepository.save(account);
+            return emptyPunishmentResult(currentLevel, savedAccount);
+        }
+
+        List<Accomplish> relevantRecords = accomplishRepository.findRelevantForDailyCheck(
+                accountId, effectiveStart.atStartOfDay(), startOfToday);
+        Map<LocalDate, Set<Long>> processedByDay = new HashMap<>();
+        Map<Long, Accomplish> pendingByQuest = new HashMap<>();
+
+        if (relevantRecords != null) {
+            for (Accomplish record : relevantRecords) {
+                Long questId = record.getQuest().getIdQuest();
+                if (record.getStatus() == AccomplishStatus.COMPLETED && record.getCompletedAt() != null) {
+                    processedByDay
+                            .computeIfAbsent(record.getCompletedAt().toLocalDate(), ignored -> new HashSet<>())
+                            .add(questId);
+                } else if (record.getStatus() == AccomplishStatus.FAILED && record.getFailedAt() != null) {
+                    processedByDay
+                            .computeIfAbsent(record.getFailedAt().toLocalDate(), ignored -> new HashSet<>())
+                            .add(questId);
+                } else if (record.getStatus() == AccomplishStatus.PENDING) {
+                    pendingByQuest.putIfAbsent(questId, record);
+                }
+            }
+        }
+
+        List<Accomplish> failuresToSave = new ArrayList<>();
+        List<Long> failedQuestIds = new ArrayList<>();
+        int totalDamage = 0;
+
+        for (LocalDate day = effectiveStart; day.isBefore(today); day = day.plusDays(1)) {
+            LocalDateTime dayStart = day.atStartOfDay();
+            LocalDateTime dayEnd = day.plusDays(1).atStartOfDay();
+            Set<Long> processedQuestIds = processedByDay.get(day);
+
+            for (Quest daily : candidateDailies) {
+                if (daily.getCreatedAt() != null && !daily.getCreatedAt().isBefore(dayEnd)) {
+                    continue;
+                }
+                if (processedQuestIds != null && processedQuestIds.contains(daily.getIdQuest())) {
+                    continue;
+                }
+
+                int damage = calculateDamage(account, daily.getDifficulty().getHpPenalty());
+                Accomplish failure = null;
+                Accomplish pending = pendingByQuest.get(daily.getIdQuest());
+                if (pending != null && (pending.getCreatedAt() == null
+                        || pending.getCreatedAt().isBefore(dayEnd))) {
+                    failure = pending;
+                    pendingByQuest.remove(daily.getIdQuest());
+                }
+
+                if (failure == null) {
+                    failure = new Accomplish();
+                    failure.setQuest(daily);
+                    failure.setAccount(account);
+                    failure.setCreatedAt(dayStart);
+                }
+
+                failure.setStatus(AccomplishStatus.FAILED);
+                failure.setXpEarned(0);
+                failure.setGcEarned(0);
+                failure.setHpLost(damage);
+                failure.setFailedAt(day.atTime(23, 59, 59));
+
+                failuresToSave.add(failure);
+                failedQuestIds.add(daily.getIdQuest());
+                totalDamage += damage;
+            }
+        }
+
+        account.setLastDailyCheck(today);
+
+        if (failuresToSave.isEmpty()) {
+            Account savedAccount = accountRepository.save(account);
+            return emptyPunishmentResult(currentLevel, savedAccount);
         }
 
         DamageOutcome outcome = applyPunishment(account, totalDamage);
-
-        accomplishRepository.saveAll(expiredDailies);
+        accomplishRepository.saveAll(failuresToSave);
         Account savedAccount = accountRepository.save(account);
 
         return new PunishmentResultDTO(
-                expiredDailies.size(),
+                failuresToSave.size(),
                 failedQuestIds,
                 totalDamage,
                 outcome.died(),
+                outcome.levelLost(),
+                outcome.newLevel(),
                 outcome.xpLost(),
                 outcome.gcLost(),
                 AccountDTO.fromEntity(savedAccount)
@@ -238,7 +346,8 @@ public class AccomplishService {
     }
 
     @Transactional(readOnly = true)
-    public QuestStatsDTO getStats(Long accountId, QuestCategory category) {
+    public QuestStatsDTO getStats(Long accountId, String areaSlug) {
+        String normalizedArea = (areaSlug != null && !areaSlug.isBlank()) ? AreaService.slugify(areaSlug) : null;
         List<Accomplish> completed = accomplishRepository.findCompletedByAccountIdWithQuest(accountId);
         LocalDate today = LocalDate.now(clock);
         LocalDate startOfWeek = today.minusDays(today.getDayOfWeek().getValue() % 7);
@@ -252,7 +361,11 @@ public class AccomplishService {
             LocalDate completedDate = accomplish.getCompletedAt().toLocalDate();
             completedDays.add(completedDate);
 
-            if (category == null || accomplish.getQuest().getCategory() == category) {
+            boolean matchesArea = normalizedArea == null
+                    || (accomplish.getQuest().getArea() != null
+                    && normalizedArea.equalsIgnoreCase(accomplish.getQuest().getArea().getSlug()));
+
+            if (matchesArea) {
                 int xp = safeInt(accomplish.getXpEarned(), 0) > 0
                         ? accomplish.getXpEarned()
                         : safeInt(accomplish.getQuest().getXpReward(), 0);
@@ -292,9 +405,104 @@ public class AccomplishService {
         );
     }
 
+    private void validateActionEligibility(Long accountId, Quest quest, LocalDateTime now) {
+        MissionType type = quest.getMissionType() != null ? quest.getMissionType() : MissionType.AFAZER;
+
+        if (type == MissionType.HABITO) {
+            return;
+        }
+
+        if (type == MissionType.DIARIA) {
+            LocalDateTime startOfToday = now.toLocalDate().atStartOfDay();
+            LocalDateTime endOfToday = startOfToday.plusDays(1);
+            if (accomplishRepository
+                    .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                            accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED, startOfToday, endOfToday)) {
+                throw new ConflictException("Esta missão diária já foi concluída hoje.");
+            }
+            if (accomplishRepository
+                    .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndFailedAtGreaterThanEqualAndFailedAtLessThan(
+                            accountId, quest.getIdQuest(), AccomplishStatus.FAILED, startOfToday, endOfToday)) {
+                throw new BusinessException("Esta missão diária já foi marcada como falha hoje.");
+            }
+            return;
+        }
+
+        if (accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED)) {
+            throw new ConflictException("Esta missão já foi concluída.");
+        }
+        if (accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                accountId, quest.getIdQuest(), AccomplishStatus.FAILED)) {
+            throw new BusinessException("Não é possível concluir uma missão que já falhou.");
+        }
+    }
+
+    private void validateFailEligibility(Long accountId, Quest quest, LocalDateTime now) {
+        MissionType type = quest.getMissionType() != null ? quest.getMissionType() : MissionType.AFAZER;
+
+        if (type == MissionType.DIARIA) {
+            LocalDateTime startOfToday = now.toLocalDate().atStartOfDay();
+            LocalDateTime endOfToday = startOfToday.plusDays(1);
+            if (accomplishRepository
+                    .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                            accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED, startOfToday, endOfToday)) {
+                throw new BusinessException("Esta missão diária já foi concluída hoje.");
+            }
+            if (accomplishRepository
+                    .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndFailedAtGreaterThanEqualAndFailedAtLessThan(
+                            accountId, quest.getIdQuest(), AccomplishStatus.FAILED, startOfToday, endOfToday)) {
+                throw new ConflictException("Esta missão diária já foi marcada como falha hoje.");
+            }
+            return;
+        }
+
+        if (accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED)) {
+            throw new BusinessException("Não é possível marcar como falha uma missão já concluída.");
+        }
+        if (accomplishRepository.existsByAccount_IdAccountAndQuest_IdQuestAndStatus(
+                accountId, quest.getIdQuest(), AccomplishStatus.FAILED)) {
+            throw new ConflictException("Esta missão já foi marcada como falha.");
+        }
+    }
+
+    private Accomplish findOrCreatePendingAccomplish(Account account, Quest quest, LocalDateTime now) {
+        return accomplishRepository
+                .findFirstByAccount_IdAccountAndQuest_IdQuestAndStatusOrderByCreatedAtDesc(
+                        account.getIdAccount(), quest.getIdQuest(), AccomplishStatus.PENDING)
+                .orElseGet(() -> {
+                    Accomplish created = new Accomplish();
+                    created.setQuest(quest);
+                    created.setAccount(account);
+                    created.setStatus(AccomplishStatus.PENDING);
+                    created.setXpEarned(0);
+                    created.setGcEarned(0);
+                    created.setHpLost(0);
+                    created.setCreatedAt(now);
+                    return created;
+                });
+    }
+
+    private PunishmentResultDTO emptyPunishmentResult(int level, Account account) {
+        return new PunishmentResultDTO(
+                0,
+                List.of(),
+                0,
+                false,
+                false,
+                level,
+                0,
+                0,
+                AccountDTO.fromEntity(account)
+        );
+    }
+
     private int calculateXpReward(Account account, Quest quest) {
         int baseXp = safeInt(quest.getXpReward(), quest.getDifficulty().getXpReward());
-        if (account.getClassPlayer() == ClassPlayer.MAGO && quest.getCategory() == QuestCategory.ESTUDOS) {
+        if (account.getClassPlayer() == ClassPlayer.MAGO
+                && quest.getArea() != null
+                && "estudos".equalsIgnoreCase(quest.getArea().getSlug())) {
             return (int) Math.round(baseXp * CLASS_REWARD_BONUS_MULTIPLIER);
         }
         return baseXp;
@@ -316,23 +524,28 @@ public class AccomplishService {
     }
 
     private DamageOutcome applyPunishment(Account account, int damageTaken) {
-        int currentHp = safeInt(account.getHpAmount(), MAX_HP);
+        int maxHp = Math.max(1, safeInt(account.getMaxHp(), MAX_HP));
+        int currentHp = safeInt(account.getHpAmount(), maxHp);
         int remainingHp = currentHp - damageTaken;
+        int currentLevel = Math.max(1, safeInt(account.getLevel(), 1));
 
         if (remainingHp <= 0) {
+            boolean levelLost = currentLevel > 1;
+            int newLevel = Math.max(1, currentLevel - 1);
             int xpLost = safeInt(account.getXpAmount(), 0);
             int currentGold = safeInt(account.getGcAmount(), 0);
             int retainedGold = (int) Math.floor(currentGold * DEATH_GOLD_RETENTION);
             int gcLost = currentGold - retainedGold;
 
-            account.setHpAmount(MAX_HP);
+            account.setLevel(newLevel);
+            account.setHpAmount(maxHp);
             account.setXpAmount(0);
             account.setGcAmount(retainedGold);
-            return new DamageOutcome(true, xpLost, gcLost);
+            return new DamageOutcome(true, levelLost, newLevel, xpLost, gcLost);
         }
 
         account.setHpAmount(remainingHp);
-        return new DamageOutcome(false, 0, 0);
+        return new DamageOutcome(false, false, currentLevel, 0, 0);
     }
 
     private int calculateCurrentStreak(Set<LocalDate> completedDays, LocalDate today) {
@@ -371,6 +584,6 @@ public class AccomplishService {
         return value != null ? value : defaultValue;
     }
 
-    private record DamageOutcome(boolean died, int xpLost, int gcLost) {
+    private record DamageOutcome(boolean died, boolean levelLost, int newLevel, int xpLost, int gcLost) {
     }
 }

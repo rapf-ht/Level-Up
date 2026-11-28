@@ -2,11 +2,13 @@ package com.levelup.api.service;
 
 import com.levelup.api.dtos.ItemDTO;
 import com.levelup.api.entities.Account;
+import com.levelup.api.entities.Area;
 import com.levelup.api.entities.Item;
 import com.levelup.api.entities.Quest;
+import com.levelup.api.enums.AreaColor;
 import com.levelup.api.enums.ClassPlayer;
 import com.levelup.api.enums.ItemType;
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.ItemRepository;
@@ -68,7 +70,8 @@ class ItemServiceTest {
     @Test
     void shouldMapSellPriceAndQuestIdOnGetById() {
         Account owner = new Account(1L, "Heroi", "h@levelup.com", "hash", ClassPlayer.GUERREIRO, 1, 0, 100, 0);
-        Quest quest = new Quest(42L, "Desafio Lendário", null, 100, 50, QuestDifficulty.LENDARIO, QuestCategory.SAUDE, owner, LocalDateTime.now());
+        Area saude = new Area(1L, "saude", "Saúde", AreaColor.ROSA, null, false, null);
+        Quest quest = new Quest(42L, "Desafio Lendário", null, 100, 50, QuestDifficulty.LENDARIO, MissionType.AFAZER, null, saude, owner, LocalDateTime.now());
         Item sword = new Item(10L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, ItemType.EQUIPAMENTO, quest);
 
         when(itemRepository.findById(10L)).thenReturn(Optional.of(sword));

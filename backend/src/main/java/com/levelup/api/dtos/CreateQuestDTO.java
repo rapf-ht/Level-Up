@@ -1,10 +1,12 @@
 package com.levelup.api.dtos;
 
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
 
 public record CreateQuestDTO(
         @NotBlank(message = "Título da missão é obrigatório.")
@@ -17,6 +19,10 @@ public record CreateQuestDTO(
         @NotNull(message = "Dificuldade da missão é obrigatória.")
         QuestDifficulty difficulty,
 
-        QuestCategory category
+        MissionType missionType,
+
+        String areaSlug,
+
+        LocalDate dueDate
 ) {
 }

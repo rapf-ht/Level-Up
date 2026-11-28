@@ -101,7 +101,7 @@ class InventoryControllerTest {
         String token = authenticatedToken();
         ItemDTO sword = new ItemDTO(4L, "Espada Curta", "Lâmina", "/ui/espada.png", 350, 175, ItemType.EQUIPAMENTO, null);
         InventoryItemDTO invItem = new InventoryItemDTO(10L, sword, false, LocalDateTime.now());
-        AccountDTO acc = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 150);
+        AccountDTO acc = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 100, 150, false);
         PurchaseResultDTO purchase = new PurchaseResultDTO(invItem, 350, acc);
 
         when(inventoryService.buyItem(1L, 4L)).thenReturn(purchase);
@@ -139,7 +139,7 @@ class InventoryControllerTest {
     @Test
     void shouldSellItemAndReturn200() throws Exception {
         String token = authenticatedToken();
-        AccountDTO acc = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 325);
+        AccountDTO acc = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 1, 0, 100, 100, 325, false);
         SaleResultDTO sale = new SaleResultDTO(4L, "Espada Curta", 175, true, acc);
 
         when(inventoryService.sellItem(1L, 10L)).thenReturn(sale);

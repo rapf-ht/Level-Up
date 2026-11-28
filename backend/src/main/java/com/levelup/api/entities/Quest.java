@@ -1,13 +1,15 @@
 package com.levelup.api.entities;
 
-import com.levelup.api.enums.QuestCategory;
+import com.levelup.api.enums.MissionType;
 import com.levelup.api.enums.QuestDifficulty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
@@ -40,8 +42,16 @@ public class Quest {
     private QuestDifficulty difficulty;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "category", nullable = false, length = 30)
-    private QuestCategory category = QuestCategory.OUTROS;
+    @Column(name = "mission_type", nullable = false, length = 20)
+    @ColumnDefault("'AFAZER'")
+    private MissionType missionType = MissionType.AFAZER;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "id_area", nullable = false)
+    private Area area;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_account")
@@ -55,8 +65,8 @@ public class Quest {
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
         }
-        if (this.category == null) {
-            this.category = QuestCategory.OUTROS;
+        if (this.missionType == null) {
+            this.missionType = MissionType.AFAZER;
         }
     }
 }
