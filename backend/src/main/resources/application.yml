@@ -15,6 +15,7 @@ app:
   timezone: ${APP_TIMEZONE:America/Sao_Paulo}
   seed:
     areas: ${APP_SEED_AREAS:true}
+    items: ${APP_SEED_ITEMS:true}
   jwt:
     secret: ${JWT_SECRET:levelup-dev-secret-key-change-in-production-min-32-chars}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
