@@ -1,23 +1,12 @@
-import { useEffect, useState } from "react";
-import { MissionManager } from "../manager/MissionManager";
+import { useSyncExternalStore } from "react";
+import { getState } from "../store/gameStore";
 
-function read() {
-  return {
-    player: MissionManager.getPlayerState(),
-    missions: MissionManager.getMissions(),
-    history: MissionManager.getHistory(),
-  };
+function subscribe(listener) {
+  window.addEventListener("playerStateUpdated", listener);
+  return () => window.removeEventListener("playerStateUpdated", listener);
 }
 
+// Estado do jogo carregado da API: { status, error, account, player, missions, history, areas, items, inventory }
 export function useGameData() {
-  const [data, setData] = useState(read);
-
-  useEffect(() => {
-    const sync = () => setData(read());
-    sync();
-    window.addEventListener("playerStateUpdated", sync);
-    return () => window.removeEventListener("playerStateUpdated", sync);
-  }, []);
-
-  return data;
+  return useSyncExternalStore(subscribe, getState);
 }

@@ -1,3 +1,4 @@
+.house { width: 100%; height: 180px; object-fit: cover; border: 2px solid var(--line); clip-path: var(--chamfer); }
 .date { font-size: 14px; color: var(--text-soft); margin-bottom: 8px; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; gap: 24px; align-items: start; }
 .missions { grid-column: 1; grid-row: 1; padding: 22px 24px 10px; }
@@ -55,6 +56,7 @@
 
 @media (max-width: 768px) {
   .date { font-size: 13px; margin-bottom: 4px; }
+  .house { height: 120px; }
   .lead, .desktopAction, .streak, .heroLink, .desktopOnly, .desktopOnlyFlex, .heroName { display: none; }
   .grid { gap: 18px; }
   .hero { padding: 18px; display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; row-gap: 8px; align-items: center; }
@@ -66,6 +68,11 @@
   .heroBars :global(.bar) { height: 14px; grid-column: 2; grid-row: 1; }
   .heroBars :global(.bar-stack) { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
   .heroBars :global(.bar-head) { display: contents; font-size: 12px; }
+  /* Escudos: rótulo, ícones e contagem na mesma linha */
+  .heroBars :global(.shield-stack) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 8px; text-align: left; }
+  .heroBars :global(.shield-stack .bar-head span:first-child) { white-space: nowrap; }
+  .heroBars :global(.shield-stack .shields) { order: 1; }
+  .heroBars :global(.shield-stack .bar-head span:last-child) { order: 2; margin-left: auto; }
   .heroBars :global(.bar-hp) > div, .heroBars :global(.bar-xp) > div { background-size: auto; }
   .missions { padding: 16px 16px 4px; }
   .habits { padding: 16px; }

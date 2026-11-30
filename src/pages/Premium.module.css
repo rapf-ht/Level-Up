@@ -24,6 +24,7 @@
 .planPeriod { font-size: 13px; color: var(--text-soft); }
 .planNote { font-size: 13px; color: var(--ok-text); }
 .checkout :global(.btn) { width: 100%; }
+.active { padding: 10px 12px; background: var(--ok-bg); border: 2px solid var(--ok-line); color: var(--ok-text); font-weight: 600; }
 .soon { font-size: 14px; line-height: 1.5; color: var(--text-soft); }
 .back { font-family: var(--pixel); font-size: 16px; }
 

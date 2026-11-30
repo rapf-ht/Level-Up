@@ -1,0 +1,24 @@
+.wrap { min-height: 100vh; background: var(--bg); display: flex; flex-direction: column; }
+.top { max-width: 880px; width: 100%; margin: 0 auto; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.logo { height: 36px; width: auto; display: block; }
+.back { font-family: var(--pixel); font-size: 16px; padding: 10px 0; }
+.page { max-width: 880px; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.item { padding: 0; }
+.question { list-style: none; cursor: pointer; padding: 16px 20px; font-family: var(--pixel); font-weight: 600; font-size: 18px; display: flex; justify-content: space-between; gap: 16px; }
+.question::-webkit-details-marker { display: none; }
+.question::after { content: "+"; font-family: var(--label); color: var(--gold); flex: none; }
+.item[open] .question::after { content: "−"; }
+.question:focus-visible { outline-offset: -6px; }
+.answer { padding: 0 20px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 16px; line-height: 1.6; color: var(--text-2); max-width: 70ch; }
+.answer strong { color: var(--text); }
+.table { border-collapse: collapse; width: 100%; max-width: 520px; font-size: 15px; }
+.table th, .table td { text-align: left; padding: 8px 10px; border-bottom: 2px dashed var(--line-soft); }
+.table th { font-family: var(--pixel); font-weight: 400; color: var(--text-soft); }
+
+@media (max-width: 768px) {
+  .top { padding: 12px 16px; }
+  .logo { height: 28px; }
+  .question { padding: 14px 16px; font-size: 16px; }
+  .answer { padding: 0 16px 16px; font-size: 15px; }
+}

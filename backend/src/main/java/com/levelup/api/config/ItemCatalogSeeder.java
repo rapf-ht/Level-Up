@@ -43,12 +43,23 @@ public class ItemCatalogSeeder implements ApplicationRunner {
                 new Item(null, "cenario_floresta_1", "Cenário: floresta", "Céu aberto e árvores atrás do seu personagem.", null, "cenario_floresta", 400, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, null),
                 new Item(null, "cenario_taverna_1", "Cenário: taverna", "Paredes de madeira e uma janela acesa.", null, "cenario_taverna", 400, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, null),
                 new Item(null, "pet_slime_1", "Slime de estimação", "Pequeno, verde e sempre ao seu lado.", null, "pet_slime", 500, ItemType.PET, EquipmentSlot.PET, null, null, null),
+                // Bazar do Patrono: itens exclusivos
+                new Item(null, "coroa_patrono_1", "Coroa do Patrono", "Dourada e reluzente. Só os Patronos podem usar.", null, "coroa_patrono", 400, ItemType.ROUPA, EquipmentSlot.CAPACETE, null, null, null, true),
+                new Item(null, "cenario_castelo_1", "Cenário: castelo", "As torres do castelo ao entardecer, atrás do seu personagem.", null, "cenario_castelo", 600, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, null, true),
                 new Item(null, "dragao_filhote_1", "Dragão Filhote", "Um companheiro leal que solta faíscas.", null, null, 500, ItemType.PET, EquipmentSlot.PET, null, null, null)
         );
 
         List<Item> missing = catalog.stream()
                 .filter(item -> !existingSlugs.contains(item.getSlug()))
                 .toList();
+
+        // Itens que já existiam antes da marcação de exclusivos do Patrono: acerta o campo
+        catalog.stream()
+                .filter(Item::isPremiumOnly)
+                .filter(item -> existingSlugs.contains(item.getSlug()))
+                .forEach(item -> itemRepository.findBySlug(item.getSlug())
+                        .filter(saved -> !saved.isPremiumOnly())
+                        .ifPresent(saved -> saved.setPremiumOnly(true)));
 
         if (missing.isEmpty()) {
             return;

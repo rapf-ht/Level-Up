@@ -68,6 +68,10 @@ public class InventoryService {
             throw new ConflictException("Você já possui este item.");
         }
 
+        if (item.isPremiumOnly() && !Boolean.TRUE.equals(account.getIsPremium())) {
+            throw new BusinessException("Este item é exclusivo para Patronos.");
+        }
+
         int currentGold = safeInt(account.getGcAmount(), 0);
         int price = safeInt(item.getGcPrice(), 0);
         if (currentGold < price) {

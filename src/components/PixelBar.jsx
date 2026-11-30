@@ -1,3 +1,5 @@
+import { ShieldIcon } from "./PixelIcons";
+
 export function PixelBar({ kind, value, max }) {
   const percent = max > 0 ? Math.max(0, Math.min((value / max) * 100, 100)) : 0;
   return (
@@ -25,6 +27,24 @@ export function PlayerBars({ player }) {
         </div>
         <PixelBar kind="xp" value={player.xp} max={xpNeeded} />
       </div>
+      {player.shieldSlots > 0 && (
+        <div className="bar-stack shield-stack">
+          <div className="bar-head">
+            <span style={{ color: "var(--gold)" }}>Escudos de HP</span>
+            <span>{player.shields} / {player.shieldSlots}</span>
+          </div>
+          <div
+            className="shields"
+            role="img"
+            aria-label={`${player.shields} de ${player.shieldSlots} escudos. Cada escudo segura uma diária esquecida.`}
+            title="Cada escudo segura uma diária esquecida. Um escudo novo chega toda semana."
+          >
+            {Array.from({ length: player.shieldSlots }, (_, i) => (
+              <ShieldIcon key={i} size={20} className={i < player.shields ? "shield-on" : "shield-off"} />
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
 }

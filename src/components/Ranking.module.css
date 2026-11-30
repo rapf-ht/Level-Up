@@ -5,6 +5,7 @@
 .scopeOn { background: var(--gold); color: var(--on-gold); font-weight: 600; }
 .scope:focus-visible { outline-offset: -4px; }
 
+.note { margin-top: 4px; font-size: 14px; color: var(--text-soft); }
 .list { list-style: none; }
 .row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 2px dashed var(--line-soft); }
 .row:first-child { border-top: 0; }

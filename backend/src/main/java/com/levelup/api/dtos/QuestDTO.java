@@ -18,8 +18,18 @@ public record QuestDTO(
         LocalDate dueDate,
         AreaDTO area,
         Long idAccount,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        Long groupPostId,
+        LocalDate groupDeadline
 ) {
+    // Construtor anterior às missões em grupo
+    public QuestDTO(Long idQuest, String title, String description, Integer xpReward, Integer gcAmount,
+                    QuestDifficulty difficulty, MissionType missionType, LocalDate dueDate, AreaDTO area,
+                    Long idAccount, LocalDateTime createdAt) {
+        this(idQuest, title, description, xpReward, gcAmount, difficulty, missionType, dueDate, area, idAccount,
+                createdAt, null, null);
+    }
+
     public static QuestDTO fromEntity(Quest quest) {
         return new QuestDTO(
                 quest.getIdQuest(),
@@ -32,7 +42,9 @@ public record QuestDTO(
                 quest.getDueDate(),
                 quest.getArea() != null ? AreaDTO.fromEntity(quest.getArea()) : null,
                 quest.getAccount() != null ? quest.getAccount().getIdAccount() : null,
-                quest.getCreatedAt()
+                quest.getCreatedAt(),
+                quest.getGroupPostId(),
+                quest.getGroupDeadline()
         );
     }
 }

@@ -6,9 +6,15 @@ import { EmptyState } from "./EmptyState";
 const STORAGE_KEY = "notifications";
 const MAX_ITEMS = 20;
 
+const shieldText = (n) => (n === 1 ? "Um escudo segurou uma diária esquecida." : `${n} escudos seguraram ${n} diárias esquecidas.`);
+
 // Transforma um evento do jogo (disparado como "gameEvent" na janela) em um aviso legível.
 function describe(event) {
+  if (event.type === "achievement") return { tone: "gold", text: `Conquista desbloqueada: ${event.title}.` };
+  if (event.type === "groupGoal") return { tone: "gold", text: `A guilda bateu a meta de "${event.title}". Bônus para quem participou: +${event.xp} XP e +${event.gold} de ouro.` };
   if (event.type === "levelup") return { tone: "gold", text: `Você subiu para o nível ${event.level}.` };
+  if (event.type === "shield") return { tone: "gold", text: `${shieldText(event.count ?? 1)} Você não perdeu HP.` };
+  if (event.type === "damage" && event.shieldsUsed > 0) return { tone: "gold", text: `${shieldText(event.shieldsUsed)} Mesmo assim, você perdeu ${event.amount} de HP.` };
   if (event.type === "damage") return { tone: "red", text: event.missed === 1 ? `Você não cumpriu 1 diária e perdeu ${event.amount} de HP.` : `Você não cumpriu ${event.missed ?? "algumas"} diárias e perdeu ${event.amount} de HP.` };
   if (event.type === "death" && event.levelLost) return { tone: "red", text: `Seu HP chegou a zero e você voltou para o nível ${event.level}. O HP já foi restaurado.` };
   if (event.type === "death") return { tone: "red", text: "Seu HP chegou a zero e seu XP foi zerado. O HP já foi restaurado." };

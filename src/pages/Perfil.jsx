@@ -8,6 +8,8 @@ import { PlayerBars } from "../components/PixelBar";
 import { CheckIcon, CloseIcon } from "../components/PixelIcons";
 import { Avatar } from "../components/Avatar";
 import { EmptyState } from "../components/EmptyState";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ITEM_CATEGORIES, categoryOf } from "../data/itemCategories";
 
 const BACKPACK_SIZE = 24;
 
@@ -36,6 +38,8 @@ export default function Perfil() {
   const profile = getProfile();
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [toast, setToast] = useState(null);
+  const [using, setUsing] = useState(null);
+  const [filter, setFilter] = useState(null);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -44,6 +48,7 @@ export default function Perfil() {
   }, [toast]);
 
   const inventory = ItemManager.getInventoryWithDetails();
+  const shown = filter ? inventory.filter((item) => categoryOf(item) === filter) : inventory;
   const equipped = ItemManager.getEquipped();
   const completed = history.filter((h) => h.kind === "done");
   const failed = history.filter((h) => h.kind === "miss");
@@ -64,15 +69,20 @@ export default function Perfil() {
   const inSlot = selectedSlot ? ItemManager.getEquippedItemInSlot(selectedSlot) : null;
   const selectedLabel = EQUIPMENT_SLOTS.find((slot) => slot.id === selectedSlot)?.label;
 
-  function equip(item) {
-    setToast(ItemManager.equipItem(item.id));
+  async function equip(item) {
     setSelectedSlot(null);
+    setToast(await ItemManager.equipItem(item.id));
   }
 
-  function unequip(slotId, item) {
-    ItemManager.unequipSlot(slotId);
-    setToast({ success: true, message: `Item removido: ${item.name}.` });
+  async function unequip(slotId) {
     setSelectedSlot(null);
+    setToast(await ItemManager.unequipSlot(slotId));
+  }
+
+  async function consumeSelected() {
+    const item = using;
+    setUsing(null);
+    setToast(await ItemManager.consumeItem(item.id));
   }
 
   return (
@@ -120,7 +130,7 @@ export default function Perfil() {
                 <div className={styles.pickerItems}>
                   {slotItems.map((item) =>
                     inSlot?.id === item.id ? (
-                      <button key={item.id} type="button" className="btn btn-sm" onClick={() => unequip(selectedSlot, item)}>
+                      <button key={item.id} type="button" className="btn btn-sm" onClick={() => unequip(selectedSlot)}>
                         <img src={item.icon} alt="" width="24" height="24" />
                         Desequipar {item.name}
                       </button>
@@ -156,8 +166,22 @@ export default function Perfil() {
           <h2 className="h2">Mochila</h2>
           <span className="meta">{inventory.length} de {BACKPACK_SIZE} espaços</span>
         </div>
+        <div role="group" aria-label="Filtrar mochila" className={styles.filters}>
+          {ITEM_CATEGORIES.map((category) => (
+            <button
+              key={category.label}
+              type="button"
+              aria-pressed={filter === category.value}
+              className={`${styles.filter} ${filter === category.value ? styles.filterOn : ""}`}
+              onClick={() => setFilter(category.value)}
+            >
+              {category.label}
+            </button>
+          ))}
+        </div>
+        {filter && shown.length === 0 && <p className={styles.filterEmpty}>Nenhum item dessa categoria na mochila.</p>}
         <div className={styles.backpackGrid}>
-          {inventory.map((item) => {
+          {shown.map((item) => {
             const isEquipped = item.slot && equipped[item.slot] === item.id;
             const content = (
               <>
@@ -175,21 +199,38 @@ export default function Perfil() {
                 title={item.name}
                 className={`slot ${styles.cell} ${styles.cellAction}`}
                 data-equipped={isEquipped ? "true" : undefined}
-                onClick={() => (isEquipped ? unequip(item.slot, item) : equip(item))}
+                onClick={() => (isEquipped ? unequip(item.slot) : equip(item))}
               >
                 {content}
               </button>
             ) : (
-              <div key={item.id} role="img" aria-label={label} title={item.name} className={`slot ${styles.cell}`}>
+              <button
+                key={item.id}
+                type="button"
+                aria-label={`${label}. Usar`}
+                title={`Usar ${item.name}`}
+                className={`slot ${styles.cell} ${styles.cellAction}`}
+                onClick={() => setUsing(item)}
+              >
                 {content}
-              </div>
+              </button>
             );
           })}
-          {Array.from({ length: Math.max(BACKPACK_SIZE - inventory.length, 0) }, (_, i) => (
+          {Array.from({ length: filter ? 0 : Math.max(BACKPACK_SIZE - inventory.length, 0) }, (_, i) => (
             <div key={i} className={`slot slot-empty ${styles.cellEmpty}`} />
           ))}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={Boolean(using)}
+        title={using ? `Usar ${using.name}?` : ""}
+        confirmLabel="Usar agora"
+        onCancel={() => setUsing(null)}
+        onConfirm={consumeSelected}
+      >
+        {using && <p>{using.description} Você tem {using.quantity}.</p>}
+      </ConfirmDialog>
 
       {toast && (
         <div role="status" className={`toast ${toast.success ? "" : "toast-error"}`}>

@@ -14,15 +14,26 @@
 .emblem { color: var(--cloth-ink); margin-bottom: 6px; }
 .guildName { font-family: var(--pixel); font-weight: 600; font-size: 20px; line-height: 1.2; color: var(--text); }
 .guildMeta { font-size: 14px; color: var(--text-soft); }
-.seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: auto; padding-top: 8px; max-width: 150px; }
-.seat, .seatTaken { width: 10px; height: 10px; border: 2px solid var(--cloth-ink); }
-.seatTaken { background: var(--cloth-ink); }
+.guildName a { color: inherit; text-decoration: none; }
+.guildName a:hover { text-decoration: underline; }
+.guildDesc { font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.seatsBar { width: 100%; max-width: 150px; height: 10px; margin-top: auto; border: 2px solid var(--cloth-ink); }
+.seatsBar span { display: block; height: 100%; background: var(--cloth-ink); }
+.seatsText { font-family: var(--label); font-size: 11px; color: var(--text-soft); }
 .guild :global(.btn), .guild :global(.badge) { min-width: 120px; justify-content: center; text-align: center; }
 
 .friends { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
-.friend { display: flex; align-items: center; gap: 14px; padding: 12px 14px; text-decoration: none; color: var(--text); }
-.friend:hover { border-color: var(--gold); }
-.friend:focus-visible { outline-offset: -6px; }
+.social { display: flex; flex-direction: column; gap: 22px; }
+.block { display: flex; flex-direction: column; gap: 12px; }
+.message { font-size: 15px; color: var(--text-2); }
+.friend { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 14px; }
+.friendLink { display: flex; align-items: center; gap: 14px; min-width: 0; text-decoration: none; color: var(--text); }
+.friendLink:hover .friendName { color: var(--gold); text-decoration: underline; }
+.friendActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.invites { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.invite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 2px dashed var(--line-soft); }
+.invite:first-child { border-top: 0; }
+.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .friendPortrait { width: 52px; flex: none; overflow: hidden; }
 .friendPortrait svg { display: block; }
 .friendText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

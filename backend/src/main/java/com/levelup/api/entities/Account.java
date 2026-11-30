@@ -72,4 +72,19 @@ public class Account {
     ) {
         this(idAccount, username, email, password, classPlayer, level, xpAmount, hpAmount, 100, gcAmount, null, false);
     }
+
+    // Construtor completo anterior ao Escudo de HP (mantido para quem já o usa)
+    public Account(Long idAccount, String username, String email, String password, ClassPlayer classPlayer,
+                   Integer level, Integer xpAmount, Integer hpAmount, Integer maxHp, Integer gcAmount,
+                   LocalDate lastDailyCheck, Boolean isPremium) {
+        this(idAccount, username, email, password, classPlayer, level, xpAmount, hpAmount, maxHp, gcAmount,
+                lastDailyCheck, isPremium, null, null);
+    }
+
+    // Escudo de HP: escudos guardados (nulo = vagas cheias) e semana da última recarga (ver ShieldRules)
+    @Column(name = "shield_charges")
+    private Integer shieldCharges;
+
+    @Column(name = "shield_recharged_at")
+    private LocalDate shieldRechargedAt;
 }

@@ -55,4 +55,15 @@ public class AccountController {
         accountService.delete(principal.getIdAccount());
         return ResponseEntity.noContent().build();
     }
+
+    // Patrono em modo demonstração: ativa ou cancela sem cobrança
+    @PostMapping("/me/premium")
+    public ResponseEntity<AccountDTO> activatePremium(@AuthenticationPrincipal AccountUserDetails principal) {
+        return ResponseEntity.ok(accountService.setPremium(principal.getIdAccount(), true));
+    }
+
+    @DeleteMapping("/me/premium")
+    public ResponseEntity<AccountDTO> cancelPremium(@AuthenticationPrincipal AccountUserDetails principal) {
+        return ResponseEntity.ok(accountService.setPremium(principal.getIdAccount(), false));
+    }
 }

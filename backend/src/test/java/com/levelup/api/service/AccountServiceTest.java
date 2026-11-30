@@ -32,6 +32,9 @@ class AccountServiceTest {
     @Mock
     private AccountRepository accountRepository;
 
+    @Mock
+    private com.levelup.api.repository.QuestRepository questRepository;
+
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
     private AccountService accountService;
@@ -40,9 +43,34 @@ class AccountServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
         jwtService = new JwtService("test-secret-key-with-at-least-32-characters-for-hs256", 3_600_000L);
-        accountService = new AccountService(accountRepository, passwordEncoder, jwtService);
+        accountService = new AccountService(accountRepository, questRepository, passwordEncoder, jwtService);
     }
 
+
+    @Test
+    void shouldActivateAndCancelSimulatedPremium() {
+        com.levelup.api.entities.Account account = new com.levelup.api.entities.Account();
+        account.setIdAccount(9L);
+        account.setIsPremium(false);
+        org.mockito.Mockito.when(accountRepository.findById(9L)).thenReturn(java.util.Optional.of(account));
+        org.mockito.Mockito.when(accountRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> inv.getArgument(0));
+
+        org.assertj.core.api.Assertions.assertThat(accountService.setPremium(9L, true).isPremium()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(accountService.setPremium(9L, false).isPremium()).isFalse();
+    }
+
+    @Test
+    void shouldDeleteAccountQuestsBeforeDeletingTheAccount() {
+        com.levelup.api.entities.Account account = new com.levelup.api.entities.Account();
+        account.setIdAccount(5L);
+        org.mockito.Mockito.when(accountRepository.findById(5L)).thenReturn(java.util.Optional.of(account));
+
+        accountService.delete(5L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(questRepository, accountRepository);
+        order.verify(questRepository).deleteAllByAccount_IdAccount(5L);
+        order.verify(accountRepository).delete(account);
+    }
     @Test
     void shouldRegisterAccountAndReturnJwt() {
         SignupDTO signup = new SignupDTO("RafaelDev", "Rafael@Email.com", "SenhaForte1", ClassPlayer.MAGO);

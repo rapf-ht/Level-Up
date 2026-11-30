@@ -18,6 +18,7 @@
 .swatch_light { background: #efe3c4; border-color: #a88d5f; color: #7f5410; }
 .swatch_system { background: linear-gradient(135deg, #14110e 0 50%, #efe3c4 50%); border-color: var(--line); }
 
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .note { font-size: 14px; line-height: 1.5; color: var(--text-soft); }
 
 .danger { border-color: var(--tone-red-line); }
@@ -25,7 +26,7 @@
 .deleteBtn:hover { border-color: var(--hp-text); color: var(--hp-text); }
 .confirm { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; background: var(--tone-red-bg); border: 2px solid var(--tone-red-line); color: var(--tone-red); }
 .confirmActions { display: flex; flex-wrap: wrap; gap: 10px; }
-.back { font-family: var(--pixel); font-size: 16px; }
+.back { display: flex; flex-wrap: wrap; gap: 8px 24px; font-family: var(--pixel); font-size: 16px; }
 
 @media (max-width: 768px) {
   .section { padding: 16px; gap: 16px; }

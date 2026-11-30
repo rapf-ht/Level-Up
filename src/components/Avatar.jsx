@@ -1,5 +1,6 @@
 import { spriteRects } from "../data/spriteArt";
-import { SHOP_CATALOG } from "../manager/ItemManager";
+import { SPRITES } from "../data/sprites";
+import { ItemManager } from "../manager/ItemManager";
 
 // Ordem das camadas, de trás para a frente. A casa não aparece no personagem.
 const LAYER_ORDER = ["cenario", "base", "calca", "bota", "armadura", "capacete", "arma", "pet"];
@@ -22,9 +23,13 @@ function Layer({ sprite, src }) {
 export function Avatar({ equipped = {}, size = 96, label, className = "" }) {
   const layers = LAYER_ORDER.map((slot) => {
     if (slot === "base") return { slot, sprite: "base" };
-    const item = SHOP_CATALOG.find((entry) => entry.id === equipped[slot]);
-    if (!item || (!item.sprite && !item.layerSrc)) return null;
-    return { slot, sprite: item.sprite, src: item.layerSrc };
+    const slug = equipped[slot];
+    if (!slug) return null;
+    const item = ItemManager.getItem(slug);
+    // Sem o catálogo carregado (ex.: na landing, antes do login), o sprite tem o nome do item sem o número
+    const sprite = item?.sprite ?? (SPRITES[slug.replace(/_\d+$/, "")] ? slug.replace(/_\d+$/, "") : null);
+    if (!sprite && !item?.layerSrc) return null;
+    return { slot, sprite, src: item?.layerSrc };
   }).filter(Boolean);
 
   return (

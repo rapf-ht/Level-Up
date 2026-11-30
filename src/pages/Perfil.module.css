@@ -26,6 +26,11 @@
 
 .backpack { padding: 22px 24px; display: flex; flex-direction: column; gap: 18px; }
 .backpackHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
+.filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.filter { flex: none; min-height: 40px; padding: 0 14px; border: 2px solid var(--line); background: transparent; color: var(--text-2); font-family: var(--pixel); font-size: 15px; cursor: pointer; clip-path: var(--chamfer); }
+.filter:hover { border-color: var(--text-off); }
+.filterOn, .filterOn:hover { border-color: var(--gold); background: var(--raised); color: var(--gold); }
+.filterEmpty { font-size: 15px; color: var(--text-soft); }
 .backpackGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; }
 .cell { position: relative; padding: 0; color: var(--text); }
 .cellAction { cursor: pointer; }

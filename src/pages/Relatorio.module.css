@@ -1,0 +1,22 @@
+.page { max-width: 960px; }
+.months { display: flex; align-items: center; gap: 10px; }
+.monthName { font-family: var(--pixel); font-size: 18px; min-width: 170px; text-align: center; }
+.summary { padding: 22px 26px; font-size: 17px; line-height: 1.6; max-width: 70ch; }
+.summary strong { color: var(--gold); }
+.areas { padding: 8px 16px; overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.table th, .table td { padding: 10px 8px; text-align: left; border-bottom: 2px dashed var(--line-soft); }
+.table tr:last-child td { border-bottom: 0; }
+.table th { font-family: var(--pixel); font-weight: 400; color: var(--text-soft); }
+.table td:first-child { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.num { text-align: right !important; font-family: var(--label); font-size: 13px; }
+th.num { font-family: var(--pixel); font-size: 15px; }
+.barCell { width: 40%; position: relative; }
+.bar { display: block; height: 12px; background: repeating-linear-gradient(90deg, var(--xp) 0 8px, transparent 8px 10px); }
+.barValue { font-family: var(--label); font-size: 12px; color: var(--xp-text); }
+
+@media (max-width: 768px) {
+  .months { width: 100%; justify-content: space-between; }
+  .summary { padding: 18px; font-size: 16px; }
+  .barCell { width: auto; min-width: 90px; }
+}

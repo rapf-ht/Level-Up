@@ -25,12 +25,12 @@ function ModalContent({ onClose, category, mission }) {
     initialValues: {
       title: mission?.title ?? "",
       type: mission?.type ?? "diaria",
-      difficulty: mission?.difficulty ?? "facil",
+      difficulty: mission?.difficulty ?? "novato",
       category: mission?.category ?? category ?? areas[0]?.value ?? OTHER_AREA.value,
       dueDate: mission?.dueDate ?? "",
     },
     validationSchema,
-    onSubmit: (values) => {
+    onSubmit: async (values, helpers) => {
       const data = {
         title: values.title.trim(),
         type: values.type,
@@ -38,10 +38,13 @@ function ModalContent({ onClose, category, mission }) {
         category: values.category,
         dueDate: values.type === "afazer" && values.dueDate ? values.dueDate : null,
       };
-      if (editing) MissionManager.updateMission(mission.id, data);
-      else MissionManager.createMission(data);
-      window.dispatchEvent(new Event("playerStateUpdated"));
-      onClose();
+      try {
+        if (editing) await MissionManager.updateMission(mission.id, data);
+        else await MissionManager.createMission(data);
+        onClose();
+      } catch (error) {
+        helpers.setStatus(error.message);
+      }
     },
   });
 
@@ -153,9 +156,12 @@ function ModalContent({ onClose, category, mission }) {
             )}
           </div>
 
+          {formik.status && <p role="alert" className="field-error">{formik.status}</p>}
           <div className={styles.actions}>
             <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="btn btn-primary">{editing ? "Salvar missão" : "Criar missão"}</button>
+            <button type="submit" className="btn btn-primary" disabled={formik.isSubmitting}>
+              {formik.isSubmitting ? "Salvando..." : editing ? "Salvar missão" : "Criar missão"}
+            </button>
           </div>
         </form>
       </div>

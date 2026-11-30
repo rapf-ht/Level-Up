@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import { Outlet, Link, NavLink, ScrollRestoration } from "react-router-dom";
+import { loadAll } from "../store/gameStore";
+import { checkAchievements } from "../api/social";
+import { ItemManager } from "../manager/ItemManager";
+import { Avatar } from "../components/Avatar";
+import { Outlet, Link, Navigate, NavLink, ScrollRestoration, useLocation } from "react-router-dom";
+import { isLoggedIn } from "../api/account";
 import styles from "./RootLayout.module.css";
 import { MissionManager } from "../manager/MissionManager";
 import { useGameData } from "../hooks/useGameData";
@@ -7,6 +12,7 @@ import { GameEffects } from "../components/GameEffects";
 import { useTheme } from "../hooks/useTheme";
 import { NotificationBell } from "../components/NotificationBell";
 import { UndoToast } from "../components/UndoToast";
+import { ErrorToast } from "../components/ErrorToast";
 import { BagIcon, GridIcon, HomeIcon, MoonIcon, MugIcon, SunIcon, UserIcon } from "../components/PixelIcons";
 
 const MAIN_NAV = [
@@ -26,18 +32,30 @@ const MOBILE_NAV = [
 ];
 
 export default function RootLayout() {
-  const { player } = useGameData();
+  const { player, status, error } = useGameData();
+  const loggedIn = isLoggedIn();
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
   const isLight = theme === "light";
 
+  // Ao abrir o app logado: carrega tudo da API e depois aplica o castigo das diárias perdidas
   useEffect(() => {
-    MissionManager.checkFailedDailies();
-  }, []);
+    if (!loggedIn || status !== "idle") return;
+    loadAll().then(() => {
+      MissionManager.checkFailedDailies().catch(() => {});
+      checkAchievements();
+    });
+  }, [loggedIn, status]);
+
+  if (!loggedIn) {
+    return <Navigate to="/entrar" replace state={{ from: location.pathname + location.search }} />;
+  }
 
   return (
     <div className={styles.shell}>
       <GameEffects />
       <UndoToast />
+      <ErrorToast />
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <Link to="/home" className={styles.logoLink}>
@@ -71,7 +89,7 @@ export default function RootLayout() {
             </button>
             <NotificationBell />
             <Link to="/inventario" aria-label="Seu perfil" className={styles.avatar}>
-              <img src="/ui/avatar.png" alt="" />
+              <Avatar equipped={ItemManager.getEquipped()} size={40} />
             </Link>
           </div>
         </div>
@@ -79,12 +97,26 @@ export default function RootLayout() {
 
       <main className={styles.main}>
         <ScrollRestoration />
-        <Outlet />
+        {status === "ready" ? (
+          <Outlet />
+        ) : status === "error" ? (
+          <div className={`page ${styles.state}`} role="alert">
+            <h1 className="title">Não foi possível carregar seu jogo</h1>
+            <p className="lead">{error}</p>
+            <button type="button" className="btn btn-primary" onClick={() => loadAll()}>Tentar de novo</button>
+          </div>
+        ) : (
+          <div className={`page ${styles.state}`} role="status">
+            <img src="/ui/pergaminho.png" alt="" className={`${styles.stateIcon} pixel-img`} />
+            <p className="lead">Carregando sua jornada...</p>
+          </div>
+        )}
       </main>
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <img src="/ui/logo.png" alt="Level Up" className={`${styles.footerLogo} pixel-img`} />
+          <Link to="/ajuda" className={styles.footerLink}>Ajuda</Link>
           <span>Projeto Integrador II</span>
         </div>
       </footer>

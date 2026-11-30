@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
 import styles from "./AreasDaVidaLayout.module.css";
 import { MissionManager } from "../manager/MissionManager";
+import { reportError } from "../api/client";
 import { useGameData } from "../hooks/useGameData";
 import { useAreas } from "../hooks/useAreas";
 import { createArea, customAreaSlots, deleteArea, getArea, updateArea } from "../data/areas";
@@ -60,26 +61,31 @@ export default function AreasDaVidaLayout() {
   const highestDay = Math.max(...weekly.days, 1);
   const today = new Date().getDay();
 
-  function saveArea(data) {
-    if (editor === "new") {
-      const value = createArea(data);
-      if (!value) {
-        setEditor("limite");
-        return;
+  async function saveArea(data) {
+    try {
+      if (editor === "new") {
+        const value = await createArea(data);
+        setEditor(null);
+        navigate(`/areas-da-vida/${value}`);
+      } else {
+        await updateArea(area.value, data);
+        setEditor(null);
       }
-      navigate(`/areas-da-vida/${value}`);
-    } else {
-      updateArea(area.value, data);
+    } catch (error) {
+      // O backend recusa a 4ª área personalizada no plano básico
+      if (editor === "new" && /limite/i.test(error.message)) setEditor("limite");
+      else reportError(error);
     }
-    setEditor(null);
   }
 
-  function removeArea() {
-    MissionManager.moveCategory(area.value, "outros");
-    deleteArea(area.value);
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    setEditor(null);
-    navigate("/areas-da-vida", { replace: true });
+  async function removeArea() {
+    try {
+      await deleteArea(area.value);
+      setEditor(null);
+      navigate("/areas-da-vida", { replace: true });
+    } catch (error) {
+      reportError(error);
+    }
   }
 
   const slots = customAreaSlots();

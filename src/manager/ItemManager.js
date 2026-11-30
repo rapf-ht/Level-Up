@@ -1,138 +1,11 @@
-import { spriteIcon } from "../data/spriteArt";
+import { api } from "../api/client";
+import { applyAccount, getState, loadInventory } from "../store/gameStore";
 
-// sprite: camada do avatar (src/data/sprites.js). layerSrc (opcional): PNG 32x32 que substitui o sprite.
-export const SHOP_CATALOG = [
-  {
-    id: "pocao_hp_1",
-    name: "Poção HP",
-    description: "Restaura 20 HP instantaneamente ao ser usada.",
-    type: "pocoes",
-    slot: null,
-    price: 50,
-    sellPrice: 25,
-    icon: "/ui/pocao.png",
-    effect: { stat: "hp", value: 20 },
-  },
-  {
-    id: "pergaminho_xp_1",
-    name: "Pergaminho de XP",
-    description: "Concede 50 XP ao ser usado.",
-    type: "pocoes",
-    slot: null,
-    price: 150,
-    sellPrice: 75,
-    icon: "/ui/pergaminho.png",
-    effect: { stat: "xp", value: 50 },
-  },
-  {
-    id: "espada_curta_1",
-    name: "Espada curta",
-    description: "Uma lâmina leve para iniciantes.",
-    type: "armas",
-    slot: "arma",
-    price: 350,
-    sellPrice: 175,
-    icon: "/ui/espada.png",
-    sprite: "espada_curta",
-    effect: null,
-  },
-  {
-    id: "escudo_madeira_1",
-    name: "Escudo de madeira",
-    description: "Proteção básica feita de carvalho.",
-    type: "armaduras",
-    slot: "armadura",
-    price: 200,
-    sellPrice: 100,
-    icon: "/ui/escudo.png",
-    sprite: "escudo_madeira",
-    effect: null,
-  },
-  {
-    id: "elmo_ferro_1",
-    name: "Elmo de ferro",
-    description: "Protege a cabeça e impõe respeito na guilda.",
-    type: "armaduras",
-    slot: "capacete",
-    price: 250,
-    sellPrice: 125,
-    icon: spriteIcon("elmo_ferro"),
-    sprite: "elmo_ferro",
-    effect: null,
-  },
-  {
-    id: "chapeu_mago_1",
-    name: "Chapéu de mago",
-    description: "Pontudo, roxo e com estrelas. Não dá poderes, mas dá estilo.",
-    type: "aparencia",
-    slot: "capacete",
-    price: 300,
-    sellPrice: 150,
-    icon: spriteIcon("chapeu_mago"),
-    sprite: "chapeu_mago",
-    effect: null,
-  },
-  {
-    id: "calca_viajante_1",
-    name: "Calça de viajante",
-    description: "Tecido verde e resistente para longas caminhadas.",
-    type: "aparencia",
-    slot: "calca",
-    price: 120,
-    sellPrice: 60,
-    icon: spriteIcon("calca_viajante"),
-    sprite: "calca_viajante",
-    effect: null,
-  },
-  {
-    id: "botas_couro_1",
-    name: "Botas de couro",
-    description: "Para quem não para de andar.",
-    type: "armaduras",
-    slot: "bota",
-    price: 150,
-    sellPrice: 75,
-    icon: spriteIcon("botas_couro"),
-    sprite: "botas_couro",
-    effect: null,
-  },
-  {
-    id: "cenario_floresta_1",
-    name: "Cenário: floresta",
-    description: "Céu aberto e árvores atrás do seu personagem.",
-    type: "aparencia",
-    slot: "cenario",
-    price: 400,
-    sellPrice: 200,
-    icon: spriteIcon("cenario_floresta"),
-    sprite: "cenario_floresta",
-    effect: null,
-  },
-  {
-    id: "cenario_taverna_1",
-    name: "Cenário: taverna",
-    description: "Paredes de madeira e uma janela acesa.",
-    type: "aparencia",
-    slot: "cenario",
-    price: 400,
-    sellPrice: 200,
-    icon: spriteIcon("cenario_taverna"),
-    sprite: "cenario_taverna",
-    effect: null,
-  },
-  {
-    id: "pet_slime_1",
-    name: "Slime de estimação",
-    description: "Pequeno, verde e sempre ao seu lado.",
-    type: "mascotes",
-    slot: "pet",
-    price: 500,
-    sellPrice: 250,
-    icon: spriteIcon("pet_slime"),
-    sprite: "pet_slime",
-    effect: null,
-  },
-];
+/*
+ * Catálogo do Bazar e inventário do jogador, pela API do backend.
+ * O item é identificado nas telas pelo slug (ex.: "elmo_ferro_1"). A camada do avatar vem do campo
+ * `sprite` (src/data/sprites.js); para trocar por arte própria, o backend pode mandar um `icon` em PNG.
+ */
 
 export const EQUIPMENT_SLOTS = [
   { id: "capacete", label: "capacete", side: "left" },
@@ -145,153 +18,102 @@ export const EQUIPMENT_SLOTS = [
   { id: "casa", label: "casa", side: "right" },
 ];
 
-export const ITEM_TYPE_LABELS = {
-  armaduras: "Armaduras",
-  armas: "Armas",
-  aparencia: "Aparência",
-  casas: "Casas",
-  ovos: "Ovos",
-  mascotes: "Mascotes",
-  pocoes: "Poções",
-};
+const failure = (error) => ({ success: false, message: error.message });
 
 export const ItemManager = {
-  getInventory: () => {
-    const inv = localStorage.getItem("inventory");
-    return inv ? JSON.parse(inv) : [];
-  },
+  getCatalog: () => getState().items,
 
-  saveInventory: (inventory) => {
-    localStorage.setItem("inventory", JSON.stringify(inventory));
-  },
+  getItem: (slug) => getState().items.find((item) => item.id === slug) ?? null,
 
-  getItemQuantity: (itemId) => {
-    const inv = ItemManager.getInventory();
-    const entry = inv.find((i) => i.itemId === itemId);
-    return entry ? entry.quantity : 0;
-  },
+  getInventory: () => getState().inventory,
 
+  getItemQuantity: (slug) => getState().inventory.find((entry) => entry.itemId === slug)?.quantity ?? 0,
+
+  // { [espaço]: slug do item equipado }
   getEquipped: () => {
-    const raw = localStorage.getItem("equipped");
-    if (raw) return JSON.parse(raw);
-    // Estado inicial vazio
-    const empty = {};
-    EQUIPMENT_SLOTS.forEach((s) => {
-      empty[s.id] = null;
+    const equipped = {};
+    getState().inventory.forEach((entry) => {
+      if (!entry.equipped) return;
+      const item = ItemManager.getItem(entry.itemId);
+      if (item?.slot) equipped[item.slot] = item.id;
     });
-    return empty;
-  },
-
-  saveEquipped: (equipped) => {
-    localStorage.setItem("equipped", JSON.stringify(equipped));
-  },
-
-  equipItem: (itemId) => {
-    const item = SHOP_CATALOG.find((i) => i.id === itemId);
-    if (!item || !item.slot)
-      return { success: false, message: "Este item não pode ser equipado." };
-
-    if (ItemManager.getItemQuantity(itemId) < 1) {
-      return { success: false, message: "Você não tem esse item." };
-    }
-
-    const equipped = ItemManager.getEquipped();
-    equipped[item.slot] = itemId;
-    ItemManager.saveEquipped(equipped);
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    return { success: true, message: `Item equipado: ${item.name}.` };
-  },
-
-  unequipSlot: (slotId) => {
-    const equipped = ItemManager.getEquipped();
-    equipped[slotId] = null;
-    ItemManager.saveEquipped(equipped);
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    return { success: true };
+    return equipped;
   },
 
   getEquippedItemInSlot: (slotId) => {
-    const equipped = ItemManager.getEquipped();
-    const itemId = equipped[slotId];
-    if (!itemId) return null;
-    return SHOP_CATALOG.find((i) => i.id === itemId) || null;
+    const slug = ItemManager.getEquipped()[slotId];
+    return slug ? ItemManager.getItem(slug) : null;
   },
 
-  buyItem: (itemId) => {
-    const item = SHOP_CATALOG.find((i) => i.id === itemId);
-    if (!item) return { success: false, message: "Item não encontrado." };
-
-    const stateRaw = localStorage.getItem("gameState");
-    const player = stateRaw ? JSON.parse(stateRaw) : null;
-    if (!player) return { success: false, message: "Jogador não encontrado." };
-
-    if (player.gold < item.price) {
-      return { success: false, message: "Ouro insuficiente. Cumpra mais missões para juntar o valor." };
-    }
-
-    player.gold -= item.price;
-    localStorage.setItem("gameState", JSON.stringify(player));
-
-    const inv = ItemManager.getInventory();
-    const existing = inv.find((i) => i.itemId === itemId);
-    if (existing) {
-      existing.quantity += 1;
-    } else {
-      inv.push({ itemId, quantity: 1, acquiredAt: new Date().toISOString() });
-    }
-    ItemManager.saveInventory(inv);
-
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    return { success: true, message: item.slot ? `Compra concluída: ${item.name} está na sua mochila. Equipe pelo inventário.` : `Compra concluída: ${item.name} está na sua mochila.` };
-  },
-
-  sellItem: (itemId) => {
-    const item = SHOP_CATALOG.find((i) => i.id === itemId);
-    if (!item) return { success: false, message: "Item não encontrado." };
-
-    const inv = ItemManager.getInventory();
-    const existing = inv.find((i) => i.itemId === itemId);
-    if (!existing || existing.quantity < 1) {
-      return { success: false, message: "Você não tem esse item." };
-    }
-
-    const stateRaw = localStorage.getItem("gameState");
-    const player = stateRaw ? JSON.parse(stateRaw) : null;
-    if (!player) return { success: false, message: "Jogador não encontrado." };
-
-    player.gold += item.sellPrice;
-    localStorage.setItem("gameState", JSON.stringify(player));
-
-    existing.quantity -= 1;
-    const updatedInv =
-      existing.quantity === 0 ? inv.filter((i) => i.itemId !== itemId) : inv;
-    ItemManager.saveInventory(updatedInv);
-
-    const equipped = ItemManager.getEquipped();
-    if (
-      item.slot &&
-      equipped[item.slot] === itemId &&
-      existing.quantity === 0
-    ) {
-      equipped[item.slot] = null;
-      ItemManager.saveEquipped(equipped);
-    }
-
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    return {
-      success: true,
-      message: `Você vendeu ${item.name} por ${item.sellPrice} de ouro.`,
-    };
-  },
-
-  getInventoryWithDetails: () => {
-    const inv = ItemManager.getInventory();
-    return inv
+  // Itens da mochila com os dados do catálogo
+  getInventoryWithDetails: () =>
+    getState().inventory
       .map((entry) => {
-        const catalogItem = SHOP_CATALOG.find((i) => i.id === entry.itemId);
-        if (!catalogItem) return null;
-        return { ...catalogItem, quantity: entry.quantity };
+        const item = ItemManager.getItem(entry.itemId);
+        return item ? { ...item, quantity: entry.quantity, idInventory: entry.idInventory, equipped: entry.equipped } : null;
       })
-      .filter(Boolean);
+      .filter(Boolean),
+
+  buyItem: async (slug) => {
+    const item = ItemManager.getItem(slug);
+    try {
+      const result = await api(`/api/inventory/items/${item.idItem}/buy`, { method: "POST" });
+      applyAccount(result.account);
+      await loadInventory();
+      return { success: true, message: `Compra concluída: ${item.name} está na sua mochila.` };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  sellItem: async (slug) => {
+    const entry = getState().inventory.find((inv) => inv.itemId === slug);
+    try {
+      const result = await api(`/api/inventory/${entry.idInventory}/sell`, { method: "POST" });
+      applyAccount(result.account);
+      await loadInventory();
+      return { success: true, message: `Você vendeu ${result.itemName} por ${result.gcEarned} de ouro.` };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  equipItem: async (slug) => {
+    const entry = getState().inventory.find((inv) => inv.itemId === slug);
+    try {
+      await api(`/api/inventory/${entry.idInventory}/equip`, { method: "PATCH" });
+      await loadInventory();
+      return { success: true, message: `Item equipado: ${ItemManager.getItem(slug).name}.` };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  unequipSlot: async (slotId) => {
+    const slug = ItemManager.getEquipped()[slotId];
+    const entry = getState().inventory.find((inv) => inv.itemId === slug);
+    if (!entry) return { success: true };
+    try {
+      await api(`/api/inventory/${entry.idInventory}/unequip`, { method: "PATCH" });
+      await loadInventory();
+      return { success: true, message: `Item removido: ${ItemManager.getItem(slug).name}.` };
+    } catch (error) {
+      return failure(error);
+    }
+  },
+
+  // Usa um consumível (poção de HP, pergaminho de XP)
+  consumeItem: async (slug) => {
+    const entry = getState().inventory.find((inv) => inv.itemId === slug);
+    try {
+      const result = await api(`/api/inventory/${entry.idInventory}/use`, { method: "POST" });
+      applyAccount(result.account);
+      await loadInventory();
+      if (result.leveledUp) window.dispatchEvent(new CustomEvent("gameEvent", { detail: { type: "levelup", level: result.account.level } }));
+      const effect = result.hpRestored > 0 ? `+${result.hpRestored} de HP` : `+${result.xpGained} XP`;
+      return { success: true, message: `Você usou ${result.itemName}: ${effect}.` };
+    } catch (error) {
+      return failure(error);
+    }
   },
 };

@@ -9,8 +9,8 @@ import { useTheme } from "../hooks/useTheme";
 // Missões de exemplo do quadro da página inicial. Nada aqui é salvo.
 const DEMO = [
   { id: "agua", type: "Hábito", badge: "badge-habito", title: "Beber um copo de água", xp: 10, repeat: true },
-  { id: "ler", type: "Diária", badge: "badge-diaria", title: "Ler 10 páginas", xp: 20 },
-  { id: "luz", type: "Afazer", badge: "badge-afazer", title: "Pagar a conta de luz", xp: 20, note: "Vence hoje" },
+  { id: "ler", type: "Diária", badge: "badge-diaria", title: "Ler 10 páginas", xp: 30 },
+  { id: "luz", type: "Afazer", badge: "badge-afazer", title: "Pagar a conta de luz", xp: 10, note: "Vence hoje" },
 ];
 
 const OUTFITS = [
@@ -170,6 +170,7 @@ export default function Landing() {
 
       <footer className={styles.footer}>
         <img src="/ui/logo.png" alt="Level Up" className={`${styles.footerLogo} pixel-img`} />
+        <Link to="/ajuda">Ajuda</Link>
         <span>Projeto Integrador II</span>
       </footer>
     </div>

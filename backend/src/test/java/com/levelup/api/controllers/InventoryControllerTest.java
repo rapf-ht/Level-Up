@@ -79,7 +79,7 @@ class InventoryControllerTest {
     }
 
     private ItemDTO swordDto() {
-        return new ItemDTO(4L, "espada_curta_1", "Espada Curta", "Lâmina", "/ui/espada.png", "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, null);
+        return new ItemDTO(4L, "espada_curta_1", "Espada Curta", "Lâmina", "/ui/espada.png", "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, false, null);
     }
 
     @Test

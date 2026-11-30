@@ -37,7 +37,7 @@ class ItemCatalogSeederTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldSeedFull14ItemCatalogWhenEmpty() {
+    void shouldSeedFull16ItemCatalogWhenEmpty() {
         when(itemRepository.findAllSlugs()).thenReturn(Set.of());
 
         seeder.run(new DefaultApplicationArguments());
@@ -46,7 +46,9 @@ class ItemCatalogSeederTest {
         verify(itemRepository).saveAll(captor.capture());
 
         List<Item> seeded = captor.getValue();
-        assertThat(seeded).hasSize(14);
+        assertThat(seeded).hasSize(16);
+        assertThat(seeded).filteredOn(Item::isPremiumOnly).extracting(Item::getSlug)
+                .containsExactlyInAnyOrder("coroa_patrono_1", "cenario_castelo_1");
         assertThat(seeded).extracting(Item::getSlug).containsExactly(
                 "pocao_hp_1",
                 "pergaminho_xp_1",
@@ -61,6 +63,8 @@ class ItemCatalogSeederTest {
                 "cenario_floresta_1",
                 "cenario_taverna_1",
                 "pet_slime_1",
+                "coroa_patrono_1",
+                "cenario_castelo_1",
                 "dragao_filhote_1"
         );
         Item potion = seeded.get(0);
@@ -92,7 +96,7 @@ class ItemCatalogSeederTest {
         verify(itemRepository).saveAll(captor.capture());
 
         List<Item> seeded = captor.getValue();
-        assertThat(seeded).hasSize(9);
+        assertThat(seeded).hasSize(11);
         assertThat(seeded).extracting(Item::getSlug).doesNotContain(
                 "armadura_ancia_1",
                 "casa_nova_1",
@@ -118,6 +122,8 @@ class ItemCatalogSeederTest {
                 "cenario_floresta_1",
                 "cenario_taverna_1",
                 "pet_slime_1",
+                "coroa_patrono_1",
+                "cenario_castelo_1",
                 "dragao_filhote_1"
         ));
 
