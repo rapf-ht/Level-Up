@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import styles from "./Configuracoes.module.css";
-import { getProfile, saveProfile } from "../data/profile";
+import { getProfile } from "../data/profile";
+import { deleteAccount, logout, updateAccount } from "../api/account";
 import { CLASSES } from "../data/classes";
 import { ClassIcon } from "../components/ClassIcon";
 import { useTheme } from "../hooks/useTheme";
@@ -14,7 +15,7 @@ const THEMES = [
 ];
 
 // Tudo o que o jogo guarda no navegador. Excluir a conta apaga estes dados.
-const SAVED_KEYS = ["profile", "gameState", "missions", "inventory", "equipped", "notifications", "history", "areas", "lastDailyCheck", "levelup-theme"];
+const SAVED_KEYS = ["session", "profile", "gameState", "missions", "inventory", "equipped", "notifications", "history", "areas", "lastDailyCheck", "levelup-theme"];
 
 export default function Configuracoes() {
   const navigate = useNavigate();
@@ -25,6 +26,8 @@ export default function Configuracoes() {
   });
   const [toast, setToast] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -35,18 +38,41 @@ export default function Configuracoes() {
   const nameMissing = form.name.trim() === "";
   const update = (field) => (event) => setForm({ ...form, [field]: event.target.value });
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault();
     if (nameMissing) return;
-    saveProfile({ ...getProfile(), name: form.name.trim(), playerClass: form.playerClass, email: form.email.trim() });
-    window.dispatchEvent(new Event("playerStateUpdated"));
-    setToast("Alterações salvas.");
+    setBusy(true);
+    setApiError("");
+    try {
+      await updateAccount({ name: form.name.trim(), playerClass: form.playerClass });
+      setToast("Alterações salvas.");
+    } catch (error) {
+      setApiError(error.fieldErrors?.name ?? error.message);
+    }
+    setBusy(false);
   }
 
-  function handleDelete() {
+  function clearLocalData() {
     SAVED_KEYS.forEach((key) => localStorage.removeItem(key));
     setPreference("system");
-    navigate("/", { replace: true });
+  }
+
+  async function handleDelete() {
+    setBusy(true);
+    setApiError("");
+    try {
+      await deleteAccount();
+      clearLocalData();
+      navigate("/", { replace: true });
+    } catch (error) {
+      setApiError(error.message);
+      setBusy(false);
+    }
+  }
+
+  function handleLogout() {
+    logout();
+    navigate("/entrar", { replace: true });
   }
 
   return (
@@ -94,11 +120,14 @@ export default function Configuracoes() {
 
         <div className="field">
           <label htmlFor="cfg-email" className="field-label">E-mail</label>
-          <input id="cfg-email" className="px-input" type="email" autoComplete="email" placeholder="voce@email.com" value={form.email} onChange={update("email")} />
+          <input id="cfg-email" className="px-input" type="email" value={form.email} readOnly aria-describedby="cfg-email-nota" />
+          <p id="cfg-email-nota" className={styles.note}>O e-mail da conta não pode ser alterado por aqui.</p>
         </div>
 
-        <div>
-          <button type="submit" className="btn btn-primary" disabled={nameMissing}>Salvar alterações</button>
+        {apiError && <p role="alert" className="field-error">{apiError}</p>}
+        <div className={styles.actions}>
+          <button type="submit" className="btn btn-primary" disabled={nameMissing || busy}>{busy ? "Salvando..." : "Salvar alterações"}</button>
+          <button type="button" className="btn" onClick={handleLogout}>Sair da conta</button>
         </div>
       </form>
 
@@ -130,13 +159,13 @@ export default function Configuracoes() {
       <section className={`panel ${styles.section} ${styles.danger}`}>
         <h2 className="h2">Excluir conta</h2>
         <p className={styles.note}>
-          Apaga seu personagem, missões, ouro e itens deste navegador. Essa ação não pode ser desfeita.
+          Apaga sua conta, seu personagem, missões, ouro e itens. Essa ação não pode ser desfeita.
         </p>
         {confirmDelete ? (
           <div className={styles.confirm} role="alert">
             <p>Tem certeza? Todo o seu progresso será apagado permanentemente.</p>
             <div className={styles.confirmActions}>
-              <button type="button" className={`btn ${styles.deleteBtn}`} onClick={handleDelete}>Sim, excluir minha conta</button>
+              <button type="button" className={`btn ${styles.deleteBtn}`} onClick={handleDelete} disabled={busy}>Sim, excluir minha conta</button>
               <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>Cancelar</button>
             </div>
           </div>
@@ -147,7 +176,7 @@ export default function Configuracoes() {
         )}
       </section>
 
-      <p className={styles.back}><Link to="/inventario">Voltar ao perfil</Link></p>
+      <p className={styles.back}><Link to="/inventario">Voltar ao perfil</Link><Link to="/ajuda">Ajuda</Link></p>
 
       {toast && (
         <div role="status" className="toast">

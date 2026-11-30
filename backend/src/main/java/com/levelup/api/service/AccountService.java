@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountService {
 
     private final AccountRepository accountRepository;
+    private final com.levelup.api.repository.QuestRepository questRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -89,9 +90,20 @@ public class AccountService {
         return AccountDTO.fromEntity(accountRepository.save(account));
     }
 
+    /** Patrono simulado: liga ou desliga a assinatura, sem pagamento. */
+    @Transactional
+    public AccountDTO setPremium(Long idAccount, boolean premium) {
+        Account account = findAccountOrThrow(idAccount);
+        account.setIsPremium(premium);
+        return AccountDTO.fromEntity(accountRepository.save(account));
+    }
+
     @Transactional
     public void delete(Long idAccount) {
         Account account = findAccountOrThrow(idAccount);
+        // Apaga primeiro as missões da conta (o histórico delas sai junto, em cascata);
+        // sem isso o banco recusa a exclusão por causa da chave estrangeira quest.id_account.
+        questRepository.deleteAllByAccount_IdAccount(idAccount);
         accountRepository.delete(account);
     }
 

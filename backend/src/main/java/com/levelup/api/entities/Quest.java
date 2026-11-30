@@ -60,6 +60,22 @@ public class Quest {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // Missão em grupo do mural da guilda (nulo nas missões comuns)
+    @Column(name = "group_post_id")
+    private Long groupPostId;
+
+    // Último dia para registrar a missão em grupo
+    @Column(name = "group_deadline")
+    private LocalDate groupDeadline;
+
+    // Construtor anterior às missões em grupo (mantido para quem já o usa)
+    public Quest(Long idQuest, String title, String description, Integer xpReward, Integer gcAmount,
+                 QuestDifficulty difficulty, MissionType missionType, LocalDate dueDate, Area area,
+                 Account account, LocalDateTime createdAt) {
+        this(idQuest, title, description, xpReward, gcAmount, difficulty, missionType, dueDate, area, account,
+                createdAt, null, null);
+    }
+
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {

@@ -82,7 +82,11 @@ class AccomplishServiceTest {
     }
 
     private Account account(Long id, ClassPlayer cls, int level, int xp, int hp, int gc) {
-        return new Account(id, "Heroi" + id, "h" + id + "@levelup.com", "hash", cls, level, xp, hp, gc);
+        Account account = new Account(id, "Heroi" + id, "h" + id + "@levelup.com", "hash", cls, level, xp, hp, gc);
+        // Sem escudos e já recarregada nesta semana, para os testes de dano valerem sem o Escudo de HP
+        account.setShieldCharges(0);
+        account.setShieldRechargedAt(LocalDate.of(2026, 11, 22));
+        return account;
     }
 
     private Quest quest(Long id, QuestDifficulty diff, MissionType missionType, String areaSlug, Account owner) {
@@ -422,7 +426,7 @@ class AccomplishServiceTest {
     }
 
     @Test
-    void shouldTriggerCombinedDeathRuleLosingOneLevelXpGoldAndRestoringHp() {
+    void shouldTriggerDeathRuleLosingOneLevelAndXpButKeepingGold() {
         Account mage = account(1L, ClassPlayer.MAGO, 3, 180, 20, 100);
         Quest legendary = quest(99L, QuestDifficulty.LENDARIO, MissionType.AFAZER, "estudos", mage);
 
@@ -438,11 +442,10 @@ class AccomplishServiceTest {
         assertThat(result.levelLost()).isTrue();
         assertThat(result.newLevel()).isEqualTo(2);
         assertThat(result.xpLost()).isEqualTo(180);
-        assertThat(result.gcLost()).isEqualTo(25);
         assertThat(result.account().level()).isEqualTo(2);
         assertThat(result.account().hpAmount()).isEqualTo(100);
         assertThat(result.account().xpAmount()).isZero();
-        assertThat(result.account().gcAmount()).isEqualTo(75);
+        assertThat(result.account().gcAmount()).isEqualTo(100);
     }
 
     @Test
@@ -488,11 +491,10 @@ class AccomplishServiceTest {
         assertThat(result.levelLost()).isFalse();
         assertThat(result.newLevel()).isEqualTo(1);
         assertThat(result.xpLost()).isEqualTo(60);
-        assertThat(result.gcLost()).isEqualTo(20);
         assertThat(result.account().level()).isEqualTo(1);
         assertThat(result.account().hpAmount()).isEqualTo(100);
         assertThat(result.account().xpAmount()).isZero();
-        assertThat(result.account().gcAmount()).isEqualTo(60);
+        assertThat(result.account().gcAmount()).isEqualTo(80);
         assertThat(rogue.getLastDailyCheck()).isEqualTo(LocalDate.of(2026, 11, 25));
     }
 
@@ -569,7 +571,10 @@ class AccomplishServiceTest {
 
         verify(accomplishRepository).findRelevantForDailyCheck(1L, cappedStart, startOfToday);
         assertThat(result.failedQuestsCount()).isEqualTo(AccomplishService.MAX_DAILY_CHECK_LOOKBACK_DAYS);
-        assertThat(result.died()).isTrue();
+        // 7 dias x 10 de dano x 0,8 (Guerreiro) = 56: ausência longa pesa, mas não derruba sozinha
+        assertThat(result.damageTaken()).isEqualTo(56);
+        assertThat(result.died()).isFalse();
+        assertThat(result.account().hpAmount()).isEqualTo(44);
     }
 
     @Test
@@ -631,5 +636,115 @@ class AccomplishServiceTest {
         assertThat(stats.previousWeekXpTotal()).isEqualTo(120);
         assertThat(stats.weeklyXpDays().get(2)).isEqualTo(36);
         assertThat(stats.weeklyXpDays().get(3)).isEqualTo(12);
+    }
+
+    private PunishmentResultDTO missDailies(Account account, Quest... dailies) {
+        account.setLastDailyCheck(LocalDate.of(2026, 11, 24));
+        LocalDateTime startOfToday = LocalDate.of(2026, 11, 25).atStartOfDay();
+        LocalDateTime dayStart = LocalDate.of(2026, 11, 24).atStartOfDay();
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(account));
+        when(questRepository.findAccountDailiesCreatedBefore(1L, startOfToday)).thenReturn(List.of(dailies));
+        when(accomplishRepository.findRelevantForDailyCheck(1L, dayStart, startOfToday)).thenReturn(List.of());
+        when(accomplishRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+        return accomplishService.checkFailedDailies(1L);
+    }
+
+    @Test
+    void shieldsBlockTheHeaviestMissedDailiesFirst() {
+        Account player = account(1L, ClassPlayer.MAGO, 2, 50, 100, 40);
+        player.setShieldCharges(1);
+        Quest light = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", player);
+        Quest heavy = quest(2L, QuestDifficulty.LENDARIO, MissionType.DIARIA, "estudos", player);
+
+        PunishmentResultDTO result = missDailies(player, light, heavy);
+
+        // A Lendária (25) fica no escudo; só a Novato (10) tira HP
+        assertThat(result.shieldsUsed()).isEqualTo(1);
+        assertThat(result.damageTaken()).isEqualTo(10);
+        assertThat(result.account().hpAmount()).isEqualTo(90);
+        assertThat(player.getShieldCharges()).isZero();
+    }
+
+    @Test
+    void newAccountsStartWithFullShields() {
+        Account player = account(1L, ClassPlayer.MAGO, 2, 50, 100, 40);
+        player.setShieldCharges(null);
+        player.setShieldRechargedAt(null);
+        Quest a = quest(1L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", player);
+        Quest b = quest(2L, QuestDifficulty.VETERANO, MissionType.DIARIA, "saude", player);
+        Quest c = quest(3L, QuestDifficulty.LENDARIO, MissionType.DIARIA, "saude", player);
+
+        PunishmentResultDTO result = missDailies(player, a, b, c);
+
+        // Plano básico: 2 escudos seguram a Lendária e a Veterana; a Novato tira 10 de HP
+        assertThat(result.shieldsUsed()).isEqualTo(2);
+        assertThat(result.damageTaken()).isEqualTo(10);
+        assertThat(player.getShieldCharges()).isZero();
+    }
+
+    @Test
+    void shieldsRechargeWeeklyUpToCapacity() {
+        Account basic = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        basic.setShieldCharges(0);
+        basic.setShieldRechargedAt(LocalDate.of(2026, 11, 15));
+        assertThat(ShieldRules.current(basic, LocalDate.of(2026, 11, 25))).isEqualTo(1);
+        basic.setShieldRechargedAt(LocalDate.of(2026, 10, 1));
+        assertThat(ShieldRules.current(basic, LocalDate.of(2026, 11, 25))).isEqualTo(2);
+
+        Account patron = account(2L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        patron.setIsPremium(true);
+        patron.setShieldCharges(0);
+        patron.setShieldRechargedAt(LocalDate.of(2026, 11, 15));
+        assertThat(ShieldRules.current(patron, LocalDate.of(2026, 11, 25))).isEqualTo(2);
+        patron.setShieldRechargedAt(LocalDate.of(2026, 11, 8));
+        assertThat(ShieldRules.current(patron, LocalDate.of(2026, 11, 25))).isEqualTo(3);
+        // Na mesma semana da última recarga, nada muda
+        patron.setShieldCharges(1);
+        patron.setShieldRechargedAt(LocalDate.of(2026, 11, 22));
+        assertThat(ShieldRules.current(patron, LocalDate.of(2026, 11, 25))).isEqualTo(1);
+    }
+
+    @Test
+    void leavingPatronKeepsAtMostTwoShields() {
+        Account player = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        player.setShieldCharges(3);
+        player.setIsPremium(false);
+        assertThat(ShieldRules.current(player, LocalDate.of(2026, 11, 25))).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRefuseMonthlyReportForNonPatrons() {
+        Account basic = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        when(accountRepository.findById(1L)).thenReturn(Optional.of(basic));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> accomplishService.monthlyReport(1L, java.time.YearMonth.of(2026, 11)))
+                .isInstanceOf(com.levelup.api.exceptions.BusinessException.class);
+    }
+
+    @Test
+    void shouldBuildMonthlyReportByArea() {
+        Account patron = account(1L, ClassPlayer.MAGO, 1, 0, 100, 0);
+        patron.setIsPremium(true);
+        Quest study = quest(1L, QuestDifficulty.VETERANO, MissionType.HABITO, "estudos", patron);
+        Quest health = quest(2L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", patron);
+        Accomplish done = new Accomplish(1L, study, patron, AccomplishStatus.COMPLETED, 30, 15, 0,
+                LocalDateTime.of(2026, 11, 10, 8, 0), LocalDateTime.of(2026, 11, 10, 9, 0), null);
+        Accomplish failed = new Accomplish(2L, health, patron, AccomplishStatus.FAILED, 0, 0, 10,
+                LocalDateTime.of(2026, 11, 11, 0, 0), null, LocalDateTime.of(2026, 11, 11, 23, 59));
+        Accomplish lastMonth = new Accomplish(3L, study, patron, AccomplishStatus.COMPLETED, 30, 15, 0,
+                LocalDateTime.of(2026, 10, 5, 8, 0), LocalDateTime.of(2026, 10, 5, 9, 0), null);
+        when(accountRepository.findById(1L)).thenReturn(Optional.of(patron));
+        when(accomplishRepository.findAllByAccountIdWithQuest(1L)).thenReturn(List.of(done, failed, lastMonth));
+
+        com.levelup.api.dtos.MonthlyReportDTO report = accomplishService.monthlyReport(1L, java.time.YearMonth.of(2026, 11));
+
+        assertThat(report.completed()).isEqualTo(1);
+        assertThat(report.missed()).isEqualTo(1);
+        assertThat(report.xp()).isEqualTo(30);
+        assertThat(report.previousMonthXp()).isEqualTo(30);
+        assertThat(report.areas()).extracting(com.levelup.api.dtos.MonthlyReportDTO.AreaReportDTO::slug)
+                .containsExactly("estudos", "saude");
     }
 }

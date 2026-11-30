@@ -62,6 +62,20 @@ public class Item {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private Quest quest;
 
+    // Item exclusivo do Patrono (Bazar do Patrono). Nulo nos itens antigos = não exclusivo.
+    @Column(name = "premium_only")
+    private Boolean premiumOnly = false;
+
+    // Construtor usado pelo catálogo e pelos testes (itens comuns, não exclusivos)
+    public Item(Long idItem, String slug, String name, String description, String icon, String sprite, Integer gcPrice,
+                ItemType itemType, EquipmentSlot slot, ConsumableEffectType effectType, Integer effectValue, Quest quest) {
+        this(idItem, slug, name, description, icon, sprite, gcPrice, itemType, slot, effectType, effectValue, quest, false);
+    }
+
+    public boolean isPremiumOnly() {
+        return Boolean.TRUE.equals(premiumOnly);
+    }
+
     @Transient
     public int getSellPrice() {
         return gcPrice == null ? 0 : gcPrice / 2;

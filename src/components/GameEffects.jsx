@@ -11,7 +11,10 @@ export function GameEffects() {
   const current = queue[0];
 
   useEffect(() => {
-    const onEvent = (event) => setQueue((items) => [...items, event.detail]);
+    // Só estes eventos têm animação; outros (como o Escudo de HP) aparecem apenas no sino
+    const onEvent = (event) => {
+      if (["levelup", "damage", "death"].includes(event.detail?.type)) setQueue((items) => [...items, event.detail]);
+    };
     window.addEventListener("gameEvent", onEvent);
     return () => window.removeEventListener("gameEvent", onEvent);
   }, []);

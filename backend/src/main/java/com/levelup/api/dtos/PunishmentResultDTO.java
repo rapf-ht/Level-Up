@@ -10,7 +10,8 @@ public record PunishmentResultDTO(
         boolean levelLost,
         int newLevel,
         int xpLost,
-        int gcLost,
+        // Quantas diárias esquecidas os escudos seguraram
+        int shieldsUsed,
         AccountDTO account
 ) {
 }

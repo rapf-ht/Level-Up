@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import styles from "./UndoToast.module.css";
 import { MissionManager } from "../manager/MissionManager";
+import { reportError } from "../api/client";
 import { CheckIcon } from "./PixelIcons";
 
 const VISIBLE_MS = 6000;
@@ -24,8 +25,9 @@ export function UndoToast() {
   if (!entry) return null;
 
   function undo() {
-    MissionManager.undoCompletion(entry.id);
+    const id = entry.id;
     setEntry(null);
+    MissionManager.undoCompletion(id).catch(reportError);
   }
 
   return (

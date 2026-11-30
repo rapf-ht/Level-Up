@@ -1,0 +1,40 @@
+.page { gap: 24px; }
+.head { display: flex; gap: 24px; align-items: center; padding: 28px 30px; }
+.emblem { flex: none; display: grid; place-items: center; width: 110px; height: 120px; color: var(--cloth-ink); background: var(--cloth); box-shadow: inset 0 0 0 2px var(--cloth-line); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 16px), 0 100%); }
+.headText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.lead { font-size: 16px; line-height: 1.55; color: var(--text-2); max-width: 65ch; }
+.headActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.mural { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; }
+
+.side { display: flex; flex-direction: column; gap: 16px; }
+.box { padding: 18px 18px 10px; display: flex; flex-direction: column; gap: 10px; }
+.people { list-style: none; }
+.person { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 2px dashed var(--line-soft); }
+.person:first-child { border-top: 0; }
+.personLink { display: flex; align-items: center; gap: 10px; min-width: 0; text-decoration: none; color: var(--text); }
+.personLink:hover .personName { color: var(--gold); text-decoration: underline; }
+.portrait { width: 44px; flex: none; overflow: hidden; }
+.portrait svg { display: block; }
+.personText { display: flex; flex-direction: column; min-width: 0; }
+.personName { font-family: var(--pixel); font-size: 17px; overflow-wrap: anywhere; }
+.you { color: var(--text-soft); font-size: 14px; }
+.personNote { font-size: 13px; color: var(--text-soft); }
+.personActions { display: flex; gap: 6px; }
+.inviteForm { display: flex; gap: 8px; }
+.inviteForm :global(.px-input) { flex: 1; min-width: 0; }
+.note { font-size: 14px; color: var(--text-2); }
+
+@media (max-width: 960px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 768px) {
+  .page { gap: 18px; }
+  .head { flex-direction: column; align-items: flex-start; padding: 20px; gap: 14px; }
+  .emblem { width: 80px; height: 90px; }
+  .headActions :global(.btn) { flex: 1 1 100%; }
+}

@@ -79,7 +79,7 @@ class ItemControllerTest {
         String token = authenticatedToken();
         ItemDTO sword = new ItemDTO(
                 4L, "espada_curta_1", "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
-                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, null
+                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, false, null
         );
         when(itemService.listCatalog(ItemType.EQUIPAMENTO, EquipmentSlot.ARMA)).thenReturn(List.of(sword));
 
@@ -100,7 +100,7 @@ class ItemControllerTest {
         String token = authenticatedToken();
         ItemDTO potion = new ItemDTO(
                 1L, "pocao_hp_1", "Poção HP", "Restaura 20 HP instantaneamente ao ser usada.", "/ui/pocao.png",
-                null, 50, 25, ItemType.CONSUMIVEL, null, ConsumableEffectType.HEAL_HP, 20, true, null
+                null, 50, 25, ItemType.CONSUMIVEL, null, ConsumableEffectType.HEAL_HP, 20, true, false, null
         );
         when(itemService.listCatalog(ItemType.CONSUMIVEL, null)).thenReturn(List.of(potion));
 
@@ -119,7 +119,7 @@ class ItemControllerTest {
         String token = authenticatedToken();
         ItemDTO house = new ItemDTO(
                 2L, "casa_nova_1", "Casa Nova", "Um lar aconchegante.", "/banners/banner_casa.png",
-                null, 150, 75, ItemType.CASA, EquipmentSlot.CASA, null, null, false, null
+                null, 150, 75, ItemType.CASA, EquipmentSlot.CASA, null, null, false, false, null
         );
         when(itemService.listCatalog(null, null)).thenReturn(List.of(house));
 
@@ -136,7 +136,7 @@ class ItemControllerTest {
         String token = authenticatedToken();
         ItemDTO sword = new ItemDTO(
                 4L, "espada_curta_1", "Espada Curta", "Uma lâmina leve para iniciantes.", "/ui/espada.png",
-                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, 12L
+                "espada_curta", 350, 175, ItemType.EQUIPAMENTO, EquipmentSlot.ARMA, null, null, false, false, 12L
         );
         when(itemService.getById(4L)).thenReturn(sword);
 
@@ -165,7 +165,7 @@ class ItemControllerTest {
         String token = authenticatedToken();
         ItemDTO forest = new ItemDTO(
                 11L, "cenario_floresta_1", "Cenário: floresta", "Céu aberto.", null,
-                "cenario_floresta", 400, 200, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, false, null
+                "cenario_floresta", 400, 200, ItemType.CENARIO, EquipmentSlot.CENARIO, null, null, false, false, null
         );
         when(itemService.listCatalog(null, EquipmentSlot.CENARIO)).thenReturn(List.of(forest));
 

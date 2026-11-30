@@ -407,4 +407,19 @@ class InventoryServiceTest {
         assertThat(helmets).hasSize(1);
         assertThat(helmets.getFirst().item().slug()).isEqualTo("elmo_ferro_1");
     }
+
+    @Test
+    void shouldRefusePatronOnlyItemForBasicPlan() {
+        Account basic = account(1L, 1000);
+        com.levelup.api.entities.Item crown = new com.levelup.api.entities.Item(20L, "coroa_patrono_1", "Coroa do Patrono", "", null,
+                "coroa_patrono", 400, com.levelup.api.enums.ItemType.ROUPA, com.levelup.api.enums.EquipmentSlot.CAPACETE,
+                null, null, null, true);
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(java.util.Optional.of(basic));
+        when(itemService.findItemOrThrow(20L)).thenReturn(crown);
+        when(inventoryRepository.findByAccount_IdAccountAndItem_IdItem(1L, 20L)).thenReturn(java.util.Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> inventoryService.buyItem(1L, 20L))
+                .isInstanceOf(com.levelup.api.exceptions.BusinessException.class)
+                .hasMessageContaining("Patronos");
+    }
 }

@@ -19,6 +19,7 @@ public record ItemDTO(
         ConsumableEffectType effectType,
         Integer effectValue,
         boolean consumable,
+        boolean premiumOnly,
         Long idQuest
 ) {
     public static ItemDTO fromEntity(Item item) {
@@ -36,6 +37,7 @@ public record ItemDTO(
                 item.getEffectType(),
                 item.getEffectValue(),
                 item.isConsumable(),
+                item.isPremiumOnly(),
                 item.getQuest() != null ? item.getQuest().getIdQuest() : null
         );
     }

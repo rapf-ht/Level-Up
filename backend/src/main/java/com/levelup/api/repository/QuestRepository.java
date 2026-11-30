@@ -19,6 +19,9 @@ import java.util.Optional;
 @Repository
 public interface QuestRepository extends JpaRepository<Quest, Long>, JpaSpecificationExecutor<Quest> {
 
+    // Usado ao excluir a conta: as missões apontam para a conta sem cascata no banco
+    void deleteAllByAccount_IdAccount(Long idAccount);
+
     @Override
     @EntityGraph(attributePaths = {"area"})
     List<Quest> findAll(Specification<Quest> spec, Sort sort);

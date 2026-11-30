@@ -8,6 +8,7 @@ import com.levelup.api.dtos.QuestStatsDTO;
 import com.levelup.api.dtos.UndoCompletionDTO;
 import com.levelup.api.entities.Accomplish;
 import com.levelup.api.entities.Account;
+import com.levelup.api.entities.Area;
 import com.levelup.api.entities.Quest;
 import com.levelup.api.enums.AccomplishStatus;
 import com.levelup.api.enums.ClassPlayer;
@@ -41,8 +42,9 @@ public class AccomplishService {
     public static final int MAX_HP = 100;
     public static final int LEVEL_UP_XP_MULTIPLIER = 100;
     public static final int LEVEL_UP_GOLD_BONUS = 50;
-    public static final int MAX_DAILY_CHECK_LOOKBACK_DAYS = 30;
-    public static final double DEATH_GOLD_RETENTION = 0.75;
+    // Castigo das diárias: conta no máximo os últimos 7 dias sem abrir o app.
+    // O dano é somado e aplicado de uma vez, então o jogador morre no máximo uma vez (perde no máximo 1 nível).
+    public static final int MAX_DAILY_CHECK_LOOKBACK_DAYS = 7;
     public static final double CLASS_REWARD_BONUS_MULTIPLIER = 1.2;
     public static final double WARRIOR_DAMAGE_MULTIPLIER = 0.8;
 
@@ -210,7 +212,7 @@ public class AccomplishService {
                 outcome.levelLost(),
                 outcome.newLevel(),
                 outcome.xpLost(),
-                outcome.gcLost(),
+                0,
                 AccountDTO.fromEntity(savedAccount)
         );
     }
@@ -317,6 +319,21 @@ public class AccomplishService {
             return emptyPunishmentResult(currentLevel, savedAccount);
         }
 
+        // Escudo de HP: cada escudo segura uma diária esquecida, começando pelas de maior dano
+        ShieldRules.refresh(account, today);
+        int shieldsUsed = 0;
+        List<Accomplish> byDamage = new ArrayList<>(failuresToSave);
+        byDamage.sort(java.util.Comparator.comparingInt((Accomplish f) -> safeInt(f.getHpLost(), 0)).reversed());
+        for (Accomplish failure : byDamage) {
+            if (account.getShieldCharges() <= 0) break;
+            int hpLost = safeInt(failure.getHpLost(), 0);
+            if (hpLost <= 0) continue;
+            totalDamage -= hpLost;
+            failure.setHpLost(0);
+            account.setShieldCharges(account.getShieldCharges() - 1);
+            shieldsUsed++;
+        }
+
         DamageOutcome outcome = applyPunishment(account, totalDamage);
         accomplishRepository.saveAll(failuresToSave);
         Account savedAccount = accountRepository.save(account);
@@ -329,7 +346,7 @@ public class AccomplishService {
                 outcome.levelLost(),
                 outcome.newLevel(),
                 outcome.xpLost(),
-                outcome.gcLost(),
+                shieldsUsed,
                 AccountDTO.fromEntity(savedAccount)
         );
     }
@@ -408,6 +425,11 @@ public class AccomplishService {
     private void validateActionEligibility(Long accountId, Quest quest, LocalDateTime now) {
         MissionType type = quest.getMissionType() != null ? quest.getMissionType() : MissionType.AFAZER;
 
+        if (quest.getGroupPostId() != null) {
+            validateGroupQuest(accountId, quest, now);
+            return;
+        }
+
         if (type == MissionType.HABITO) {
             return;
         }
@@ -436,6 +458,36 @@ public class AccomplishService {
                 accountId, quest.getIdQuest(), AccomplishStatus.FAILED)) {
             throw new BusinessException("Não é possível concluir uma missão que já falhou.");
         }
+    }
+
+    // Missão em grupo: um registro por dia, só até o prazo
+    private void validateGroupQuest(Long accountId, Quest quest, LocalDateTime now) {
+        if (quest.getGroupDeadline() != null && now.toLocalDate().isAfter(quest.getGroupDeadline())) {
+            throw new BusinessException("O prazo desta missão em grupo já acabou.");
+        }
+        LocalDateTime startOfToday = now.toLocalDate().atStartOfDay();
+        if (accomplishRepository
+                .existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED, startOfToday, startOfToday.plusDays(1))) {
+            throw new ConflictException("Você já registrou esta missão em grupo hoje. Volte amanhã.");
+        }
+    }
+
+    // Bônus fora das missões (ex.: meta da missão em grupo). Aplica subida de nível como numa conclusão.
+    @Transactional
+    public Account grantBonus(Long accountId, int xp, int gold) {
+        Account account = findAccountOrThrow(accountId);
+        account.setXpAmount(safeInt(account.getXpAmount(), 0) + xp);
+        account.setGcAmount(safeInt(account.getGcAmount(), 0) + gold);
+        account.setLevel(Math.max(1, safeInt(account.getLevel(), 1)));
+        int maxHp = Math.max(1, safeInt(account.getMaxHp(), MAX_HP));
+        while (account.getXpAmount() >= account.getLevel() * LEVEL_UP_XP_MULTIPLIER) {
+            account.setXpAmount(account.getXpAmount() - account.getLevel() * LEVEL_UP_XP_MULTIPLIER);
+            account.setLevel(account.getLevel() + 1);
+            account.setHpAmount(maxHp);
+            account.setGcAmount(account.getGcAmount() + LEVEL_UP_GOLD_BONUS);
+        }
+        return accountRepository.save(account);
     }
 
     private void validateFailEligibility(Long accountId, Quest quest, LocalDateTime now) {
@@ -523,29 +575,72 @@ public class AccomplishService {
         return baseDamage;
     }
 
+    @Transactional(readOnly = true)
+    public com.levelup.api.dtos.MonthlyReportDTO monthlyReport(Long accountId, java.time.YearMonth month) {
+        Account account = accountRepository.findById(accountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Conta não encontrada."));
+        if (!Boolean.TRUE.equals(account.getIsPremium())) {
+            throw new BusinessException("O relatório do mês é uma vantagem do Patrono.");
+        }
+        java.time.YearMonth previous = month.minusMonths(1);
+        List<Accomplish> records = accomplishRepository.findAllByAccountIdWithQuest(accountId);
+
+        Map<String, int[]> byArea = new java.util.LinkedHashMap<>(); // completed, missed, xp, gold
+        Map<String, Area> areas = new HashMap<>();
+        int completed = 0, missed = 0, xp = 0, gold = 0, previousXp = 0;
+        for (Accomplish record : records) {
+            LocalDateTime at = record.getStatus() == AccomplishStatus.COMPLETED ? record.getCompletedAt()
+                    : record.getStatus() == AccomplishStatus.FAILED ? record.getFailedAt() : null;
+            if (at == null) continue;
+            java.time.YearMonth recordMonth = java.time.YearMonth.from(at);
+            if (recordMonth.equals(previous) && record.getStatus() == AccomplishStatus.COMPLETED) {
+                previousXp += safeInt(record.getXpEarned(), 0);
+            }
+            if (!recordMonth.equals(month)) continue;
+            Area area = record.getQuest().getArea();
+            String slug = area != null ? area.getSlug() : "outros";
+            if (area != null) areas.putIfAbsent(slug, area);
+            int[] row = byArea.computeIfAbsent(slug, ignored -> new int[4]);
+            if (record.getStatus() == AccomplishStatus.COMPLETED) {
+                row[0]++; row[2] += safeInt(record.getXpEarned(), 0); row[3] += safeInt(record.getGcEarned(), 0);
+                completed++; xp += safeInt(record.getXpEarned(), 0); gold += safeInt(record.getGcEarned(), 0);
+            } else {
+                row[1]++; missed++;
+            }
+        }
+        List<com.levelup.api.dtos.MonthlyReportDTO.AreaReportDTO> areaRows = byArea.entrySet().stream()
+                .map(e -> {
+                    Area area = areas.get(e.getKey());
+                    int[] r = e.getValue();
+                    return new com.levelup.api.dtos.MonthlyReportDTO.AreaReportDTO(
+                            e.getKey(), area != null ? area.getLabel() : "Outros",
+                            area != null ? area.getColor().name() : "OUTROS", r[0], r[1], r[2], r[3]);
+                })
+                .sorted(java.util.Comparator.comparingInt(com.levelup.api.dtos.MonthlyReportDTO.AreaReportDTO::xp).reversed())
+                .toList();
+        return new com.levelup.api.dtos.MonthlyReportDTO(month.toString(), completed, missed, xp, gold, previousXp, areaRows);
+    }
+
     private DamageOutcome applyPunishment(Account account, int damageTaken) {
         int maxHp = Math.max(1, safeInt(account.getMaxHp(), MAX_HP));
         int currentHp = safeInt(account.getHpAmount(), maxHp);
         int remainingHp = currentHp - damageTaken;
         int currentLevel = Math.max(1, safeInt(account.getLevel(), 1));
 
+        // Regra de morte (requisitos): HP zerado faz perder 1 nível e o XP do nível; o ouro fica. O HP volta cheio.
         if (remainingHp <= 0) {
             boolean levelLost = currentLevel > 1;
             int newLevel = Math.max(1, currentLevel - 1);
             int xpLost = safeInt(account.getXpAmount(), 0);
-            int currentGold = safeInt(account.getGcAmount(), 0);
-            int retainedGold = (int) Math.floor(currentGold * DEATH_GOLD_RETENTION);
-            int gcLost = currentGold - retainedGold;
 
             account.setLevel(newLevel);
             account.setHpAmount(maxHp);
             account.setXpAmount(0);
-            account.setGcAmount(retainedGold);
-            return new DamageOutcome(true, levelLost, newLevel, xpLost, gcLost);
+            return new DamageOutcome(true, levelLost, newLevel, xpLost);
         }
 
         account.setHpAmount(remainingHp);
-        return new DamageOutcome(false, false, currentLevel, 0, 0);
+        return new DamageOutcome(false, false, currentLevel, 0);
     }
 
     private int calculateCurrentStreak(Set<LocalDate> completedDays, LocalDate today) {
@@ -584,6 +679,6 @@ public class AccomplishService {
         return value != null ? value : defaultValue;
     }
 
-    private record DamageOutcome(boolean died, boolean levelLost, int newLevel, int xpLost, int gcLost) {
+    private record DamageOutcome(boolean died, boolean levelLost, int newLevel, int xpLost) {
     }
 }

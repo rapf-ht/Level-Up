@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./Home.module.css";
 import { MissionManager, dayKey } from "../manager/MissionManager";
+import { Social } from "../api/social";
+import { reportError } from "../api/client";
 import { useGameData } from "../hooks/useGameData";
 import { getArea } from "../data/areas";
 import { DIFFICULTIES, MISSION_TYPES } from "../data/missions";
@@ -28,14 +30,15 @@ function formatDate(date) {
   return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${day}`;
 }
 
-function complete(id) {
-  MissionManager.completeMission(id);
-  window.dispatchEvent(new Event("playerStateUpdated"));
+function complete(mission) {
+  // Missão em grupo: o registro passa pelo mural, que confere a meta da guilda
+  if (mission.group) Social.registerPost(mission.group.postId).catch(reportError);
+  else MissionManager.completeMission(mission.id).catch(reportError);
 }
 
 function MissionRow({ mission }) {
   const area = getArea(mission.category);
-  const reward = DIFFICULTIES[mission.difficulty] ?? DIFFICULTIES.facil;
+  const reward = DIFFICULTIES[mission.difficulty] ?? DIFFICULTIES.novato;
   const done = MissionManager.isDoneToday(mission);
   const late = mission.type === "afazer" && mission.dueDate && mission.dueDate < dayKey();
   const inputId = `home-${mission.id}`;
@@ -47,13 +50,13 @@ function MissionRow({ mission }) {
         className="px-check"
         checked={done}
         disabled={done}
-        onChange={() => complete(mission.id)}
+        onChange={() => complete(mission)}
       />
       <label htmlFor={inputId} className={styles.rowText}>
         <span className={`${styles.rowTitle} ${done ? styles.rowDone : ""}`}>{mission.title}</span>
         <span className={`${styles.rowMeta} ${done ? styles.rowMetaDone : ""}`}>
           <span className="dot" style={{ "--area": area.color }} />
-          {area.label}, {MISSION_TYPES[mission.type].label.toLowerCase()}
+          {area.label}, {mission.group ? "em grupo" : MISSION_TYPES[mission.type].label.toLowerCase()}
           {late && !done && <span className={styles.late}>, atrasado</span>}
         </span>
       </label>
@@ -75,13 +78,13 @@ function MissionRow({ mission }) {
 
 function HabitButton({ habit }) {
   const times = MissionManager.timesDoneToday(habit);
-  const reward = DIFFICULTIES[habit.difficulty] ?? DIFFICULTIES.facil;
+  const reward = DIFFICULTIES[habit.difficulty] ?? DIFFICULTIES.novato;
   return (
     <li>
       <button
         type="button"
         className={styles.habit}
-        onClick={() => complete(habit.id)}
+        onClick={() => complete(habit)}
         aria-label={`Registrar ${habit.title}, mais ${reward.xp} XP. Feito ${times} ${times === 1 ? "vez" : "vezes"} hoje.`}
       >
         <span className={styles.habitPlus} aria-hidden="true"><PlusIcon size={12} /></span>
@@ -96,12 +99,14 @@ export default function Home() {
   const { player, missions } = useGameData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const profile = getProfile();
+  const house = ItemManager.getEquippedItemInSlot("casa");
   const now = new Date();
   const streak = MissionManager.getStreak();
   const today = dayKey();
 
   // Para hoje: todas as diárias e os afazeres que vencem hoje ou já venceram
-  const dailies = missions.filter((m) => m.type === "diaria");
+  // Missões em grupo ainda no prazo entram aqui também (um registro por dia)
+  const dailies = missions.filter((m) => m.type === "diaria" || (m.group && !(m.group.deadline < today)));
   const dueTodos = missions.filter((m) => m.type === "afazer" && m.status !== "completed" && m.dueDate && m.dueDate <= today);
   const doneTodosToday = missions.filter((m) => m.type === "afazer" && m.status === "completed" && m.doneAt && dayKey(m.doneAt) === today && m.dueDate);
   const list = [...dailies, ...dueTodos, ...doneTodosToday].sort(
@@ -109,7 +114,7 @@ export default function Home() {
   );
   const doneToday = list.filter((m) => MissionManager.isDoneToday(m)).length;
   const pending = list.length - doneToday;
-  const habits = missions.filter((m) => m.type === "habito");
+  const habits = missions.filter((m) => m.type === "habito" && !m.group);
   const undatedTodos = missions.filter((m) => m.type === "afazer" && m.status !== "completed" && !m.dueDate).length;
 
   const lead =
@@ -128,6 +133,7 @@ export default function Home() {
 
   return (
     <div className="page">
+      {house && <img src={house.icon} alt={`Sua casa: ${house.name}`} className={`${styles.house} pixel-img`} />}
       <section className="page-head">
         <div>
           <p className={styles.date}>{formatDate(now)}</p>

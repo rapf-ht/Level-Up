@@ -13,12 +13,18 @@ import Jogador from "../pages/Jogador";
 import Premium from "../pages/Premium";
 import EsqueciSenha from "../pages/EsqueciSenha";
 import Landing from "../pages/Landing";
+import RedefinirSenha from "../pages/RedefinirSenha";
+import Ajuda from "../pages/Ajuda";
+import Relatorio from "../pages/Relatorio";
+import Guilda from "../pages/Guilda";
 
 export const router = createBrowserRouter([
   { path: "/", element: <Landing />, errorElement: <NotFound /> },
   { path: "/entrar", element: <SigninForm />, errorElement: <NotFound /> },
   { path: "/signup", element: <SignupForm />, errorElement: <NotFound /> },
   { path: "/esqueci-senha", element: <EsqueciSenha />, errorElement: <NotFound /> },
+  { path: "/redefinir-senha", element: <RedefinirSenha />, errorElement: <NotFound /> },
+  { path: "/ajuda", element: <Ajuda />, errorElement: <NotFound /> },
   {
     element: <RootLayout />,
     errorElement: <NotFound />,
@@ -32,6 +38,8 @@ export const router = createBrowserRouter([
       { path: "/configuracoes", element: <Configuracoes /> },
       { path: "/jogador/:id", element: <Jogador /> },
       { path: "/premium", element: <Premium /> },
+      { path: "/relatorio", element: <Relatorio /> },
+      { path: "/guilda/:id", element: <Guilda /> },
       { path: "*", element: <NotFound /> },
     ],
   },

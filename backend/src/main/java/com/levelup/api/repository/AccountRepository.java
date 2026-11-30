@@ -19,6 +19,10 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
     boolean existsByUsernameIgnoreCase(String username);
 
+    Optional<Account> findByUsernameIgnoreCase(String username);
+
+    java.util.List<Account> findTop10ByUsernameContainingIgnoreCaseOrderByUsernameAsc(String username);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT a FROM Account a WHERE a.idAccount = :id")
     Optional<Account> findByIdForUpdate(@Param("id") Long id);

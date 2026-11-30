@@ -1,17 +1,26 @@
+server:
+  # Serviços de hospedagem (como o Render) informam a porta pela variável PORT
+  port: ${PORT:8080}
+
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/levelup_db
-    username: postgres
+    # Localmente usa o PostgreSQL da máquina; online, DB_URL/DB_USERNAME apontam para o banco hospedado
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/levelup_db}
+    username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
   jpa:
     hibernate:
       ddl-auto: update
     properties:
       hibernate:
         format_sql: true
-    show-sql: true
+    show-sql: ${SHOW_SQL:true}
 
 app:
+  # Endereço do front, usado no link de redefinição de senha
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
   timezone: ${APP_TIMEZONE:America/Sao_Paulo}
   seed:
     areas: ${APP_SEED_AREAS:true}

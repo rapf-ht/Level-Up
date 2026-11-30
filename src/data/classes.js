@@ -4,7 +4,7 @@ const px = (x, y, w, h, fill) => ({ x, y, w, h, fill });
 export const CLASSES = [
   {
     name: "Guerreiro",
-    description: "Mais HP, ideal para rotinas puxadas",
+    description: "Leva menos dano das diárias esquecidas",
     icon: [px(8, 0, 2, 1, "#9aa3ad"), px(7, 1, 2, 1, "#9aa3ad"), px(6, 2, 2, 1, "#9aa3ad"), px(5, 3, 2, 1, "#9aa3ad"), px(4, 4, 2, 1, "#9aa3ad"), px(1, 5, 1, 1, "#e9c46a"), px(3, 5, 2, 1, "#9aa3ad"), px(2, 6, 2, 1, "#e9c46a"), px(1, 7, 2, 1, "#8a5f2c"), px(3, 7, 1, 1, "#e9c46a"), px(0, 8, 2, 1, "#8a5f2c"), px(0, 9, 1, 1, "#8a5f2c")],
   },
   {

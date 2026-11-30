@@ -111,6 +111,15 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request);
     }
 
+    // Rota que não existe na API
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorDTO> handleNoRoute(
+            org.springframework.web.servlet.resource.NoResourceFoundException ex,
+            HttpServletRequest request
+    ) {
+        return buildResponse(HttpStatus.NOT_FOUND, "Endereço não encontrado.", request);
+    }
+
     @ExceptionHandler({InvalidCredentialsException.class, BadCredentialsException.class})
     public ResponseEntity<ApiErrorDTO> handleUnauthorized(
             RuntimeException ex,
@@ -125,7 +134,10 @@ public class GlobalExceptionHandler {
             AccessDeniedException ex,
             HttpServletRequest request
     ) {
-        return buildResponse(HttpStatus.FORBIDDEN, "Acesso negado.", request);
+        // Mensagens escritas pelo próprio app (em português) são mostradas; as do Spring ("Access Denied"), não
+        String message = ex.getMessage();
+        boolean ours = message != null && !message.isBlank() && !message.toLowerCase().startsWith("access denied");
+        return buildResponse(HttpStatus.FORBIDDEN, ours ? message : "Acesso negado.", request);
     }
 
     @ExceptionHandler({BusinessException.class, IllegalArgumentException.class})

@@ -284,6 +284,9 @@ button { font: inherit; color: inherit; border-radius: 0; }
 .bar-head { display: flex; justify-content: space-between; font-family: var(--pixel); font-size: 14px; color: var(--text-soft); }
 .bar-head span:last-child { font-family: var(--label); font-size: 12px; }
 .bar-stack { display: flex; flex-direction: column; gap: 8px; }
+.shields { display: flex; gap: 6px; }
+.shield-on { color: var(--gold); }
+.shield-off { color: var(--text-off); opacity: .55; }
 .bar { height: 16px; border: 2px solid var(--line); background: var(--track); padding: 2px; }
 .bar > div { height: 100%; }
 .bar-hp > div { background: repeating-linear-gradient(90deg, var(--hp) 0 10px, var(--track) 10px 12px); }

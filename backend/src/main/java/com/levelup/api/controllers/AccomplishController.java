@@ -37,6 +37,16 @@ public class AccomplishController {
         return ResponseEntity.ok(accomplishService.listByAccount(principal.getIdAccount(), parsedStatus));
     }
 
+    // Relatório do mês (Patrono). Sem ?month=AAAA-MM, usa o mês atual.
+    @GetMapping("/report")
+    public ResponseEntity<com.levelup.api.dtos.MonthlyReportDTO> report(
+            @AuthenticationPrincipal AccountUserDetails principal,
+            @RequestParam(required = false) String month
+    ) {
+        java.time.YearMonth target = month == null || month.isBlank() ? java.time.YearMonth.now() : java.time.YearMonth.parse(month);
+        return ResponseEntity.ok(accomplishService.monthlyReport(principal.getIdAccount(), target));
+    }
+
     @GetMapping("/stats")
     public ResponseEntity<QuestStatsDTO> stats(
             @AuthenticationPrincipal AccountUserDetails principal,

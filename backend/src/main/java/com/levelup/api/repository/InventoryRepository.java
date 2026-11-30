@@ -74,4 +74,11 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     );
 
     Optional<Inventory> findByAccount_IdAccountAndItem_IdItem(Long accountId, Long itemId);
+
+    // Itens equipados de várias contas (avatares na Taverna)
+    @Query("""
+            SELECT i FROM Inventory i JOIN FETCH i.item
+            WHERE i.equipped = true AND i.account.idAccount IN :ids
+            """)
+    List<Inventory> findEquippedByAccountIds(@Param("ids") java.util.Collection<Long> ids);
 }

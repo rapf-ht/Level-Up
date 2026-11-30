@@ -143,7 +143,7 @@ class AccomplishControllerTest {
     void shouldFailQuestAndReturnPunishmentResult() throws Exception {
         String token = authenticatedToken();
         AccountDTO account = new AccountDTO(1L, "Heroi", "heroi@levelup.com", ClassPlayer.MAGO, 2, 0, 100, 100, 75, false);
-        PunishmentResultDTO result = new PunishmentResultDTO(1, List.of(10L), 25, true, true, 2, 50, 25, account);
+        PunishmentResultDTO result = new PunishmentResultDTO(1, List.of(10L), 25, true, true, 2, 50, 0, account);
 
         when(accomplishService.failQuest(1L, 10L)).thenReturn(result);
 
@@ -154,7 +154,7 @@ class AccomplishControllerTest {
                 .andExpect(jsonPath("$.levelLost").value(true))
                 .andExpect(jsonPath("$.newLevel").value(2))
                 .andExpect(jsonPath("$.damageTaken").value(25))
-                .andExpect(jsonPath("$.gcLost").value(25));
+                .andExpect(jsonPath("$.gcLost").doesNotExist());
     }
 
     @Test

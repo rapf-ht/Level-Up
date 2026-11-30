@@ -1,36 +1,12 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import styles from "./BazarMagico.module.css";
-import { EQUIPMENT_SLOTS, ItemManager, SHOP_CATALOG } from "../manager/ItemManager";
+import { ItemManager } from "../manager/ItemManager";
+import { ITEM_CATEGORIES as CATEGORIES, categoryOf, tagFor } from "../data/itemCategories";
 import { useGameData } from "../hooks/useGameData";
 import { CheckIcon } from "../components/PixelIcons";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
-
-// Categorias do Bazar, pelo lugar onde o item vai: consumível, no corpo, atrás do personagem ou ao lado dele.
-const CATEGORIES = [
-  { value: null, label: "Todos" },
-  { value: "pocoes", label: "Poções" },
-  { value: "equipamentos", label: "Equipamentos" },
-  { value: "cenarios", label: "Cenários" },
-  { value: "mascotes", label: "Mascotes" },
-];
-
-function categoryOf(item) {
-  if (!item.slot) return "pocoes";
-  if (item.slot === "cenario") return "cenarios";
-  if (item.slot === "pet") return "mascotes";
-  if (item.slot === "casa") return "casas";
-  return "equipamentos";
-}
-
-// Etiqueta do cartão: o espaço do equipamento (Capacete, Arma...) ou a categoria
-function tagFor(item) {
-  if (!item.slot) return "Poção";
-  if (item.slot === "cenario") return "Cenário";
-  if (item.slot === "pet") return "Mascote";
-  const label = EQUIPMENT_SLOTS.find((slot) => slot.id === item.slot)?.label ?? item.slot;
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
 
 function ItemCard({ item, owned, price, priceShort, action }) {
   return (
@@ -38,6 +14,7 @@ function ItemCard({ item, owned, price, priceShort, action }) {
       <div className={`shelf ${styles.picture}`}>
         <img src={item.icon} alt={item.name} className={priceShort ? styles.dimmed : undefined} />
         <span className={styles.tag}>{tagFor(item)}</span>
+        {item.premiumOnly && <span className={styles.patron}>Patrono</span>}
         {owned > 0 && <span className={styles.owned}>Você tem {owned}</span>}
       </div>
       <div className={styles.body}>
@@ -57,7 +34,8 @@ function ItemCard({ item, owned, price, priceShort, action }) {
 }
 
 export default function BazarMagico() {
-  const { player } = useGameData();
+  const { player, account } = useGameData();
+  const isPatron = Boolean(account?.isPremium);
   const [mode, setMode] = useState("comprar");
   const [filter, setFilter] = useState(null);
   const [toast, setToast] = useState(null);
@@ -72,9 +50,10 @@ export default function BazarMagico() {
 
   const matches = (item) => !filter || categoryOf(item) === filter;
   const inventory = ItemManager.getInventoryWithDetails();
-  const source = mode === "comprar" ? SHOP_CATALOG : inventory;
+  const catalog = ItemManager.getCatalog();
+  const source = mode === "comprar" ? catalog : inventory;
   const countIn = (value) => source.filter((item) => !value || categoryOf(item) === value).length;
-  const shopItems = SHOP_CATALOG.filter(matches);
+  const shopItems = catalog.filter(matches);
   const sellItems = inventory.filter(matches);
 
   return (
@@ -133,7 +112,9 @@ export default function BazarMagico() {
                   price={item.price}
                   priceShort={missing > 0}
                   action={
-                    missing > 0 ? (
+                    item.premiumOnly && !isPatron ? (
+                      <Link to="/premium" className="btn btn-sm">Só para Patronos</Link>
+                    ) : missing > 0 ? (
                       <button type="button" className="btn btn-sm" disabled>Faltam {missing} G</button>
                     ) : (
                       <button
@@ -167,7 +148,7 @@ export default function BazarMagico() {
                   <button
                     type="button"
                     className="btn btn-sm btn-outline"
-                    onClick={() => setToast(ItemManager.sellItem(item.id))}
+                    onClick={async () => setToast(await ItemManager.sellItem(item.id))}
                   >
                     Vender
                   </button>
@@ -183,10 +164,11 @@ export default function BazarMagico() {
         title={pending ? `Comprar ${pending.name}?` : ""}
         confirmLabel={pending ? `Comprar por ${pending.price} G` : "Comprar"}
         onCancel={() => setPending(null)}
-        onConfirm={() => {
-          const result = ItemManager.buyItem(pending.id);
-          setToast(result.success && pending.slot ? { ...result, equipId: pending.id, message: `Compra concluída: ${pending.name} está na sua mochila.` } : result);
+        onConfirm={async () => {
+          const item = pending;
           setPending(null);
+          const result = await ItemManager.buyItem(item.id);
+          setToast(result.success && item.slot ? { ...result, equipId: item.id } : result);
         }}
       >
         {pending && (
@@ -212,7 +194,7 @@ export default function BazarMagico() {
             <button
               type="button"
               className={styles.toastAction}
-              onClick={() => setToast(ItemManager.equipItem(toast.equipId))}
+              onClick={async () => setToast(await ItemManager.equipItem(toast.equipId))}
             >
               Equipar agora
             </button>

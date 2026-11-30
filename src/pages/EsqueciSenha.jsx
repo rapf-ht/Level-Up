@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import styles from "./Auth.module.css";
+import { requestPasswordReset } from "../api/account";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Por enquanto só a tela: o envio do e-mail depende do backend.
+// Pede o link de redefinição. Em modo desenvolvimento, o backend escreve o link no log em vez de enviar e-mail.
 export default function EsqueciSenha() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const value = email.trim();
     if (!EMAIL_PATTERN.test(value)) {
@@ -18,7 +20,14 @@ export default function EsqueciSenha() {
       return;
     }
     setError("");
-    setSentTo(value);
+    setLoading(true);
+    try {
+      await requestPasswordReset(value);
+      setSentTo(value);
+    } catch (apiError) {
+      setError(apiError.message);
+    }
+    setLoading(false);
   }
 
   return (
@@ -62,7 +71,7 @@ export default function EsqueciSenha() {
               />
               {error && <p id="es-erro" className="field-error">{error}</p>}
             </div>
-            <button type="submit" className={`btn btn-primary ${styles.submit}`}>Enviar link</button>
+            <button type="submit" className={`btn btn-primary ${styles.submit}`} disabled={loading}>{loading ? "Enviando..." : "Enviar link"}</button>
             <p className={styles.switch}>Lembrou a senha? <Link to="/entrar">Entrar</Link></p>
           </form>
         )}

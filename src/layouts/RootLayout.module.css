@@ -12,12 +12,17 @@
 .coin { width: 20px; height: 20px; }
 .iconButton { width: 44px; height: 44px; border: 2px solid var(--line); background: var(--bg); color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .avatar { width: 44px; height: 44px; border: 2px solid var(--gold); background: var(--raised); display: block; overflow: hidden; }
-.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .main { flex: 1; display: flex; flex-direction: column; }
 .footer { border-top: 2px solid var(--line); background: var(--bg-bar); }
 .footerInner { max-width: 1280px; margin: 0 auto; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-soft); }
 .footerLogo { height: 28px; width: auto; }
 .mobileNav { display: none; }
+.state { align-items: center; justify-content: center; text-align: center; min-height: 50vh; }
+.stateIcon { width: 64px; height: 64px; animation: bob 1.2s steps(2) infinite; }
+.footerLink { font-family: var(--pixel); font-size: 16px; margin-left: auto; margin-right: 16px; }
+.avatar svg { display: block; background: var(--sunken); }
+@keyframes bob { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .stateIcon { animation: none; } }
 
 @media (max-width: 768px) {
   .headerInner { justify-content: space-between; flex-wrap: nowrap; padding: 14px 16px; gap: 10px; }

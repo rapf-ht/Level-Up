@@ -23,10 +23,16 @@ export const MISSION_TYPES = {
 
 export const TYPE_ORDER = ["habito", "diaria", "afazer"];
 
+// Mesmos nomes e valores do backend (enum QuestDifficulty): XP, ouro e HP perdido por diária esquecida.
 export const DIFFICULTIES = {
-  facil: { label: "Fácil", xp: 10, gold: 5, hpLoss: 5 },
-  media: { label: "Média", xp: 20, gold: 10, hpLoss: 10 },
-  dificil: { label: "Difícil", xp: 40, gold: 20, hpLoss: 15 },
+  novato: { label: "Novato", xp: 10, gold: 5, hpLoss: 10 },
+  veterano: { label: "Veterano", xp: 30, gold: 15, hpLoss: 15 },
+  lendario: { label: "Lendário", xp: 100, gold: 50, hpLoss: 25 },
 };
 
-export const DIFFICULTY_ORDER = ["facil", "media", "dificil"];
+export const DIFFICULTY_ORDER = ["novato", "veterano", "lendario"];
+
+// Bônus de classe (iguais ao backend): Mago +20% de XP em Estudos, Ladino +20% de ouro,
+// Guerreiro leva 20% menos dano das diárias esquecidas.
+export const CLASS_BONUS = 1.2;
+export const WARRIOR_DAMAGE = 0.8;
