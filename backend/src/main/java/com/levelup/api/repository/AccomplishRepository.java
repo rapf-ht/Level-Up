@@ -72,6 +72,14 @@ public interface AccomplishRepository extends JpaRepository<Accomplish, Long> {
             LocalDateTime endExclusive
     );
 
+    long countByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+            Long accountId,
+            Long questId,
+            AccomplishStatus status,
+            LocalDateTime startInclusive,
+            LocalDateTime endExclusive
+    );
+
     boolean existsByAccount_IdAccountAndQuest_IdQuestAndStatusAndFailedAtGreaterThanEqualAndFailedAtLessThan(
             Long accountId,
             Long questId,

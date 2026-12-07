@@ -6,6 +6,13 @@ import { CLASSES } from "../data/classes";
 import { ClassIcon } from "../components/ClassIcon";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const FIELD_IDS = { name: "cd-nome", email: "cd-email", password: "cd-senha", confirm: "cd-senha2" };
+
+// Leva a pessoa até o primeiro campo com erro, para a mensagem não ficar fora da tela
+function focusFirstError(errors) {
+  const field = Object.keys(FIELD_IDS).find((key) => errors[key]);
+  if (field) document.getElementById(FIELD_IDS[field])?.focus();
+}
 
 // Mesmas regras do backend (SignupDTO), para a pessoa ver o erro antes de enviar
 function validate(values) {
@@ -35,7 +42,7 @@ export default function SignupForm() {
     const found = validate(values);
     setErrors(found);
     setFormError("");
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) return focusFirstError(found);
 
     setLoading(true);
     try {
@@ -43,6 +50,7 @@ export default function SignupForm() {
       navigate("/home", { replace: true });
     } catch (error) {
       setErrors(error.fieldErrors ?? {});
+      focusFirstError(error.fieldErrors ?? {});
       // Erro de um campo aparece só ao lado do campo, sem repetir no topo
       setFormError(Object.values(error.fieldErrors ?? {}).includes(error.message) ? "" : error.message);
       setLoading(false);

@@ -211,6 +211,31 @@ class AccomplishServiceTest {
     }
 
     @Test
+    void shouldStopRewardingHabitAfterDailyLimitButStillRegisterIt() {
+        Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
+        Quest habit = quest(11L, QuestDifficulty.NOVATO, MissionType.HABITO, "saude", acc);
+
+        when(accountRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(acc));
+        when(questService.findAccessibleQuestOrThrow(1L, 11L)).thenReturn(habit);
+        when(accomplishRepository
+                .countByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        eq(1L), eq(11L), eq(AccomplishStatus.COMPLETED), any(), any()))
+                .thenReturn((long) AccomplishService.HABIT_DAILY_REWARD_LIMIT - 1, (long) AccomplishService.HABIT_DAILY_REWARD_LIMIT);
+        when(accomplishRepository.save(any(Accomplish.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuestCompletionDTO lastRewarded = accomplishService.completeQuest(1L, 11L);
+        QuestCompletionDTO overLimit = accomplishService.completeQuest(1L, 11L);
+
+        assertThat(lastRewarded.xpEarned()).isEqualTo(10);
+        assertThat(overLimit.xpEarned()).isZero();
+        assertThat(overLimit.gcEarned()).isZero();
+        assertThat(overLimit.accomplish().status()).isEqualTo(AccomplishStatus.COMPLETED);
+        assertThat(overLimit.account().xpAmount()).isEqualTo(10);
+        assertThat(overLimit.account().gcAmount()).isEqualTo(5);
+    }
+
+    @Test
     void shouldAllowCompletingDailyOncePerDayAndRejectSecondCompletionSameDay() {
         Account acc = account(1L, ClassPlayer.GUERREIRO, 1, 0, 100, 0);
         Quest daily = quest(12L, QuestDifficulty.NOVATO, MissionType.DIARIA, "saude", acc);

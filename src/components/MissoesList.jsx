@@ -3,7 +3,7 @@ import styles from "./MissoesList.module.css";
 import { MissionManager, dayKey } from "../manager/MissionManager";
 import { reportError } from "../api/client";
 import { useGameData } from "../hooks/useGameData";
-import { DIFFICULTIES, MISSION_TYPES } from "../data/missions";
+import { DIFFICULTIES, HABIT_DAILY_REWARD_LIMIT, MISSION_TYPES } from "../data/missions";
 import { MissionModal } from "./MissionModal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PlusIcon } from "./PixelIcons";
@@ -116,7 +116,10 @@ export function MissoesList({ categoryFilter = null }) {
                   )}
                   {group && groupClosed && <span className={styles.count}>O prazo desta missão em grupo acabou.</span>}
                   {habit && timesToday > 0 && (
-                    <span className={styles.count}>Hoje: {timesToday} {timesToday === 1 ? "vez" : "vezes"}</span>
+                    <span className={styles.count}>
+                      Hoje: {timesToday} {timesToday === 1 ? "vez" : "vezes"}
+                      {timesToday >= HABIT_DAILY_REWARD_LIMIT && ". A recompensa de hoje já foi recebida."}
+                    </span>
                   )}
                   {mission.type === "diaria" && !doneToday && (
                     <span className={styles.risk}>Se não for cumprida hoje, custa {difficulty.hpLoss} de HP</span>

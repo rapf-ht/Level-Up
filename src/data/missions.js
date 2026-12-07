@@ -5,7 +5,7 @@ export const MISSION_TYPES = {
     label: "Hábito",
     plural: "Hábitos",
     badge: "badge-habito",
-    hint: "Algo que você quer fazer com mais frequência. Registre sempre que fizer e ganhe XP. Não há prazo nem penalidade.",
+    hint: "Algo que você quer fazer com mais frequência. Registre sempre que fizer; a primeira vez de cada dia rende XP e ouro. Não há prazo nem penalidade.",
   },
   diaria: {
     label: "Diária",
@@ -20,6 +20,9 @@ export const MISSION_TYPES = {
     hint: "Uma tarefa feita uma única vez. O prazo é opcional.",
   },
 };
+
+// Igual ao backend (AccomplishService.HABIT_DAILY_REWARD_LIMIT): registros de um hábito que rendem recompensa por dia
+export const HABIT_DAILY_REWARD_LIMIT = 1;
 
 export const TYPE_ORDER = ["habito", "diaria", "afazer"];
 
