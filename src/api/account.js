@@ -26,7 +26,9 @@ function friendly(error) {
   Object.entries(error.fieldErrors).forEach(([field, message]) => {
     fieldErrors[FIELDS[field] ?? field] = message.replace(/^Username/, "Nome do personagem");
   });
-  if (MESSAGES[error.message] === MESSAGES["Username já está em uso."]) fieldErrors.name = MESSAGES[error.message];
+  // Conflitos de nome e e-mail aparecem ao lado do campo, onde a pessoa está olhando
+  if (error.message === "Username já está em uso.") fieldErrors.name = MESSAGES[error.message];
+  if (error.message === "Email já cadastrado.") fieldErrors.email = MESSAGES[error.message];
   return new ApiError(MESSAGES[error.message] ?? error.message, { status: error.status, fieldErrors });
 }
 

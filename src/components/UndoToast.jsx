@@ -34,7 +34,9 @@ export function UndoToast() {
     <div role="status" className={`toast ${styles.toast}`}>
       <CheckIcon size={16} />
       <span className={styles.text}>
-        Missão cumprida: {entry.title}. +{entry.xp} XP e +{entry.gold} de ouro.
+        {entry.xp > 0 || entry.gold > 0
+          ? `Missão cumprida: ${entry.title}. +${entry.xp} XP e +${entry.gold} de ouro.`
+          : `Hábito registrado: ${entry.title}. A recompensa deste hábito hoje já foi recebida.`}
       </span>
       <button type="button" className={styles.undo} onClick={undo}>Desfazer</button>
     </div>

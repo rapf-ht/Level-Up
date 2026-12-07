@@ -6,7 +6,7 @@ import { Social } from "../api/social";
 import { reportError } from "../api/client";
 import { useGameData } from "../hooks/useGameData";
 import { getArea } from "../data/areas";
-import { DIFFICULTIES, MISSION_TYPES } from "../data/missions";
+import { DIFFICULTIES, HABIT_DAILY_REWARD_LIMIT, MISSION_TYPES } from "../data/missions";
 import { getProfile } from "../data/profile";
 import { MissionModal } from "../components/MissionModal";
 import { PlayerBars } from "../components/PixelBar";
@@ -85,7 +85,8 @@ function HabitButton({ habit }) {
         type="button"
         className={styles.habit}
         onClick={() => complete(habit)}
-        aria-label={`Registrar ${habit.title}, mais ${reward.xp} XP. Feito ${times} ${times === 1 ? "vez" : "vezes"} hoje.`}
+        aria-label={`Registrar ${habit.title}, ${times < HABIT_DAILY_REWARD_LIMIT ? `mais ${reward.xp} XP` : "sem recompensa hoje"}. Feito ${times} ${times === 1 ? "vez" : "vezes"} hoje.`}
+        title={times >= HABIT_DAILY_REWARD_LIMIT ? "A recompensa deste hábito hoje já foi recebida" : undefined}
       >
         <span className={styles.habitPlus} aria-hidden="true"><PlusIcon size={12} /></span>
         <span className={styles.habitName}>{habit.title}</span>

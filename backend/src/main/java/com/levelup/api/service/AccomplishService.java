@@ -47,6 +47,8 @@ public class AccomplishService {
     public static final int MAX_DAILY_CHECK_LOOKBACK_DAYS = 7;
     public static final double CLASS_REWARD_BONUS_MULTIPLIER = 1.2;
     public static final double WARRIOR_DAMAGE_MULTIPLIER = 0.8;
+    // Hábitos podem ser registrados quantas vezes a pessoa quiser, mas só o primeiro registro do dia rende XP e ouro
+    public static final int HABIT_DAILY_REWARD_LIMIT = 1;
 
     private final AccomplishRepository accomplishRepository;
     private final AccountRepository accountRepository;
@@ -89,8 +91,9 @@ public class AccomplishService {
 
         Accomplish accomplish = findOrCreatePendingAccomplish(account, quest, now);
 
-        int xpEarned = calculateXpReward(account, quest);
-        int gcEarned = calculateGoldReward(account, quest);
+        boolean rewarded = !habitRewardLimitReached(accountId, quest, now);
+        int xpEarned = rewarded ? calculateXpReward(account, quest) : 0;
+        int gcEarned = rewarded ? calculateGoldReward(account, quest) : 0;
 
         accomplish.setStatus(AccomplishStatus.COMPLETED);
         accomplish.setXpEarned(xpEarned);
@@ -420,6 +423,17 @@ public class AccomplishService {
                 weeklyXpTotal,
                 previousWeekXp
         );
+    }
+
+    private boolean habitRewardLimitReached(Long accountId, Quest quest, LocalDateTime now) {
+        if (quest.getMissionType() != MissionType.HABITO || quest.getGroupPostId() != null) {
+            return false;
+        }
+        LocalDateTime startOfToday = now.toLocalDate().atStartOfDay();
+        long doneToday = accomplishRepository
+                .countByAccount_IdAccountAndQuest_IdQuestAndStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
+                        accountId, quest.getIdQuest(), AccomplishStatus.COMPLETED, startOfToday, startOfToday.plusDays(1));
+        return doneToday >= HABIT_DAILY_REWARD_LIMIT;
     }
 
     private void validateActionEligibility(Long accountId, Quest quest, LocalDateTime now) {
