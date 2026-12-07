@@ -43,6 +43,7 @@ public class AccountService {
         account.setEmail(normalizedEmail);
         account.setPassword(passwordEncoder.encode(signup.password()));
         account.setClassPlayer(signup.classPlayer());
+        account.setOnboardingPending(true);
 
         Account saved = accountRepository.save(account);
         String token = jwtService.generateToken(saved);

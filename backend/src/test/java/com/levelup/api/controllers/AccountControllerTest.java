@@ -58,6 +58,9 @@ class AccountControllerTest {
     private AccountService accountService;
 
     @MockitoBean
+    private com.levelup.api.service.StarterPackService starterPackService;
+
+    @MockitoBean
     private CustomUserDetailsService userDetailsService;
 
     @Test

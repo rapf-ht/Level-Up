@@ -9,10 +9,15 @@ Set-Location $root
 
 function Test-Port($port) { [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) }
 
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
+$cloudflared = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+if (-not $cloudflared) {
+    $cloudflared = @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $cloudflared) {
     Write-Host "O cloudflared não está instalado. Rode: winget install --id Cloudflare.cloudflared" -ForegroundColor Red
     exit 1
 }
+$tunnelLog = Join-Path $env:TEMP "levelup-tunel.log"
 
 # 1. Backend (porta 8080), numa janela própria
 if (Test-Port 8080) {
@@ -45,4 +50,6 @@ if (-not (Test-Port 4173)) {
 Write-Host ""
 Write-Host "Abrindo o túnel. Procure abaixo o endereço https://....trycloudflare.com e abra no outro computador." -ForegroundColor Green
 Write-Host "Deixe esta janela aberta. Para encerrar, aperte Ctrl+C." -ForegroundColor Green
-cloudflared tunnel --url http://localhost:4173
+Write-Host "O endereço também fica salvo em $tunnelLog" -ForegroundColor Green
+Remove-Item $tunnelLog -ErrorAction SilentlyContinue
+& $cloudflared tunnel --url http://localhost:4173 --logfile $tunnelLog
