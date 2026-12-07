@@ -1,5 +1,7 @@
 package com.levelup.api.service;
 
+import com.levelup.api.security.LoginAttemptService;
+
 import com.levelup.api.dtos.AccountDTO;
 import com.levelup.api.dtos.AuthResponseDTO;
 import com.levelup.api.dtos.LoginDTO;
@@ -43,7 +45,8 @@ class AccountServiceTest {
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder();
         jwtService = new JwtService("test-secret-key-with-at-least-32-characters-for-hs256", 3_600_000L);
-        accountService = new AccountService(accountRepository, questRepository, passwordEncoder, jwtService);
+        accountService = new AccountService(accountRepository, questRepository, passwordEncoder, jwtService,
+                new LoginAttemptService(java.time.Clock.systemUTC()));
     }
 
 

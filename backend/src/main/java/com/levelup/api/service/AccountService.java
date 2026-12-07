@@ -11,6 +11,7 @@ import com.levelup.api.exceptions.InvalidCredentialsException;
 import com.levelup.api.exceptions.ResourceNotFoundException;
 import com.levelup.api.repository.AccountRepository;
 import com.levelup.api.security.JwtService;
+import com.levelup.api.security.LoginAttemptService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ public class AccountService {
     private final com.levelup.api.repository.QuestRepository questRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final LoginAttemptService loginAttempts;
 
     @Transactional
     public AuthResponseDTO register(SignupDTO signup) {
@@ -53,13 +55,15 @@ public class AccountService {
     @Transactional(readOnly = true)
     public AuthResponseDTO login(LoginDTO login) {
         String normalizedEmail = login.email().trim().toLowerCase();
+        loginAttempts.checkAllowed(normalizedEmail);
 
-        Account account = accountRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new InvalidCredentialsException("Credenciais inválidas."));
-
-        if (!passwordEncoder.matches(login.password(), account.getPassword())) {
+        Account account = accountRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+        // E-mail sem conta conta como erro também, para não revelar quais e-mails existem
+        if (account == null || !passwordEncoder.matches(login.password(), account.getPassword())) {
+            loginAttempts.recordFailure(normalizedEmail);
             throw new InvalidCredentialsException("Credenciais inválidas.");
         }
+        loginAttempts.recordSuccess(normalizedEmail);
 
         String token = jwtService.generateToken(account);
         return AuthResponseDTO.bearer(token, jwtService.getExpirationMs(), account);
