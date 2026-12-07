@@ -332,7 +332,7 @@ class AccomplishServiceTest {
     }
 
     @Test
-    void shouldUndoNormalCompletionWithoutLevelChangeAndClampWhenGoldAlreadySpent() {
+    void shouldUndoNormalCompletionWithoutLevelChangeAndRefuseWhenGoldAlreadySpent() {
         Account acc = account(1L, ClassPlayer.LADINO, 2, 50, 100, 70);
         Quest q = quest(20L, QuestDifficulty.VETERANO, MissionType.DIARIA, "trabalho", acc);
         Accomplish normal = new Accomplish(
@@ -361,13 +361,12 @@ class AccomplishServiceTest {
         when(accountRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(broke));
         when(accomplishRepository.findByIdAndAccountIdWithQuest(79L, 2L)).thenReturn(Optional.of(spentBeforeUndo));
 
-        UndoCompletionDTO clampedResult = accomplishService.undoCompletion(2L, 79L);
-
-        assertThat(clampedResult.xpReverted()).isEqualTo(30);
-        assertThat(clampedResult.gcReverted()).isEqualTo(3);
-        assertThat(clampedResult.account().level()).isEqualTo(1);
-        assertThat(clampedResult.account().xpAmount()).isZero();
-        assertThat(clampedResult.account().gcAmount()).isZero();
+        assertThatThrownBy(() -> accomplishService.undoCompletion(2L, 79L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("já foi gasto");
+        assertThat(broke.getGcAmount()).isEqualTo(3);
+        assertThat(broke.getXpAmount()).isEqualTo(5);
+        verify(accomplishRepository, never()).delete(spentBeforeUndo);
     }
 
     @Test

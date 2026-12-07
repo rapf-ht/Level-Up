@@ -161,7 +161,11 @@ public class AccomplishService {
         }
 
         int previousGold = safeInt(account.getGcAmount(), 0);
-        int newGold = Math.max(0, previousGold - gcReverted - bonusGoldToRevert);
+        // Sem o ouro ganho, desfazer deixaria a pessoa com o que comprou e sem pagar (dava para repetir sem fim)
+        if (previousGold < gcReverted + bonusGoldToRevert) {
+            throw new BusinessException("O ouro desta missão já foi gasto, então ela não pode mais ser desfeita.");
+        }
+        int newGold = previousGold - gcReverted - bonusGoldToRevert;
         int actualGcReverted = previousGold - newGold;
 
         account.setLevel(currentLevel);
