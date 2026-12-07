@@ -4,9 +4,12 @@ import com.levelup.api.dtos.AccountDTO;
 import com.levelup.api.dtos.AuthResponseDTO;
 import com.levelup.api.dtos.LoginDTO;
 import com.levelup.api.dtos.SignupDTO;
+import com.levelup.api.dtos.StarterPackDTO;
+import com.levelup.api.dtos.StarterPackResultDTO;
 import com.levelup.api.dtos.UpdateAccountDTO;
 import com.levelup.api.security.AccountUserDetails;
 import com.levelup.api.service.AccountService;
+import com.levelup.api.service.StarterPackService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final StarterPackService starterPackService;
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponseDTO> register(@Valid @RequestBody SignupDTO signup) {
@@ -65,5 +69,14 @@ public class AccountController {
     @DeleteMapping("/me/premium")
     public ResponseEntity<AccountDTO> cancelPremium(@AuthenticationPrincipal AccountUserDetails principal) {
         return ResponseEntity.ok(accountService.setPremium(principal.getIdAccount(), false));
+    }
+
+    // Boas-vindas: cria o pacote inicial de missões (ou nenhum, se a pessoa preferir começar do zero)
+    @PostMapping("/me/starter-pack")
+    public ResponseEntity<StarterPackResultDTO> starterPack(
+            @AuthenticationPrincipal AccountUserDetails principal,
+            @RequestBody StarterPackDTO dto
+    ) {
+        return ResponseEntity.ok(starterPackService.apply(principal.getIdAccount(), dto));
     }
 }

@@ -1,0 +1,15 @@
+.lead { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--text-soft); }
+.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.area { flex-direction: row; align-items: center; gap: 10px; }
+.sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.summary { font-size: 15px; line-height: 1.5; }
+.summary strong { color: var(--gold); }
+.actions { flex-wrap: wrap; }
+
+@media (max-width: 480px) {
+  .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .area { justify-content: flex-start; }
+  .sizes { grid-template-columns: minmax(0, 1fr); }
+  .actions { flex-direction: column-reverse; }
+  .actions :global(.btn) { width: 100%; flex: none; }
+}

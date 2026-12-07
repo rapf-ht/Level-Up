@@ -13,6 +13,7 @@ import { useTheme } from "../hooks/useTheme";
 import { NotificationBell } from "../components/NotificationBell";
 import { UndoToast } from "../components/UndoToast";
 import { ErrorToast } from "../components/ErrorToast";
+import { WelcomeModal } from "../components/WelcomeModal";
 import { BagIcon, GridIcon, HomeIcon, MoonIcon, MugIcon, SunIcon, UserIcon } from "../components/PixelIcons";
 
 const MAIN_NAV = [
@@ -32,7 +33,7 @@ const MOBILE_NAV = [
 ];
 
 export default function RootLayout() {
-  const { player, status, error } = useGameData();
+  const { player, status, error, account } = useGameData();
   const loggedIn = isLoggedIn();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
@@ -54,6 +55,7 @@ export default function RootLayout() {
   return (
     <div className={styles.shell}>
       <GameEffects />
+      {status === "ready" && account?.onboardingPending && <WelcomeModal />}
       <UndoToast />
       <ErrorToast />
       <header className={styles.header}>

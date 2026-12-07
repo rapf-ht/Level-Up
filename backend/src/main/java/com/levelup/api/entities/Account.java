@@ -78,7 +78,7 @@ public class Account {
                    Integer level, Integer xpAmount, Integer hpAmount, Integer maxHp, Integer gcAmount,
                    LocalDate lastDailyCheck, Boolean isPremium) {
         this(idAccount, username, email, password, classPlayer, level, xpAmount, hpAmount, maxHp, gcAmount,
-                lastDailyCheck, isPremium, null, null);
+                lastDailyCheck, isPremium, null, null, null);
     }
 
     // Escudo de HP: escudos guardados (nulo = vagas cheias) e semana da última recarga (ver ShieldRules)
@@ -87,4 +87,9 @@ public class Account {
 
     @Column(name = "shield_recharged_at")
     private LocalDate shieldRechargedAt;
+
+    // Boas-vindas com o pacote inicial de missões: true só em contas novas que ainda não responderam.
+    // Contas criadas antes desta coluna ficam com nulo e não veem as boas-vindas.
+    @Column(name = "onboarding_pending")
+    private Boolean onboardingPending;
 }

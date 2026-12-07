@@ -1,5 +1,5 @@
 import { ApiError, api, clearToken, getToken, storeToken } from "./client";
-import { applyAccount as applyToStore, resetStore } from "../store/gameStore";
+import { applyAccount as applyToStore, loadMissions, resetStore } from "../store/gameStore";
 
 // Classe no formato do backend (enum ClassPlayer) e no formato das telas
 const toApiClass = (name) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
@@ -67,6 +67,14 @@ export async function deleteAccount() {
 
 export async function setPremium(active) {
   applyToStore(await api("/api/account/me/premium", { method: active ? "POST" : "DELETE" }));
+}
+
+// Boas-vindas: cria o pacote inicial de missões das áreas escolhidas (ou nenhum, com skip)
+export async function applyStarterPack({ areas = [], complete = false, skip = false }) {
+  const result = await api("/api/account/me/starter-pack", { method: "POST", body: { areas, complete, skip } });
+  if (result.created > 0) await loadMissions();
+  applyToStore(result.account);
+  return result.created;
 }
 
 export async function requestPasswordReset(email) {
